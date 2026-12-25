@@ -24,16 +24,19 @@ jobs:
     env:
       NEURON_TEST_POSTGRES: postgres://postgres:neuron@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: The release commit is on main
         run: git fetch --no-tags origin main && git merge-base --is-ancestor "$(git rev-list -n 1 "$GITHUB_REF_NAME")" origin/main
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      # As in the workflow that is known to publish this way: this version of the action leaves no placeholder token
+      # behind, which npm would send instead of asking for a trusted-publishing one.
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
