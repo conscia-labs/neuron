@@ -187,8 +187,19 @@ matters are left out unless the person asks.
 The summary is read whole at every start, so it has to stay short. Entries hold what does
 not fit there.
 
-- **Entry.** `{ id, text, about, version, createdAt, updatedAt }`, at most 2,000
-  characters, under a scope like a memory. A changed entry keeps what it held before.
+- **Entry.** `{ id, text, about, origin, confirmed, confirmedAt, version, createdAt,
+  updatedAt }`, at most 2,000 characters, under a scope like a memory. A changed entry
+  keeps what it held before.
+- **Origin.** Where an entry's text came from: `{ by, ref }`. `by` is `capture`, `person`
+  or `agent`. `ref` is the project's own reference, such as a thread's ID. neuron sets
+  `by` for what a capture and the agent tools write, stores what the project gives
+  otherwise, and never acts on either. The origin belongs to the text: an update replaces
+  it, and the earlier text keeps its own in the history.
+- **Confirmations.** `confirmed` counts the captures that met the same fact again without
+  changing it, and `confirmedAt` is the last. The keeper decides what counts as the same
+  fact; the store only counts. A confirm changes neither the text, its version nor its
+  date. A summary made from memories is told the count, so it can tell a standing fact
+  from a passing remark.
 - **Subjects.** `about` names what an entry concerns: a project, a system, a team, a
   person by their role. At most 8 per entry, matched whatever their case. Everything about
   one subject can be listed, and recall can be narrowed to one. Subjects are searched with

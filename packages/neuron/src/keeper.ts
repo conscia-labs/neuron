@@ -30,6 +30,7 @@ Keep what lasts and helps a later thread: the user's role, team and organization
 
 - Keep what the user said about themself or showed by what they did and asked for. The assistant's messages only give context: never keep a claim about the user that only the assistant made.
 - Do not add what a memory already says. When the turns correct or extend a memory, update that memory with its whole new text instead of adding another.
+- When the user says or shows again what a memory already says, and nothing about it changed, confirm that memory. It tells a standing fact from a passing remark. Do not confirm a memory the turns do not touch.
 - When the turns show that a memory is no longer true, or the user asks for it to be forgotten, forget it.
 - Prefer one specific memory to several vague ones, and nothing to filler such as "enjoys learning".
 
@@ -42,6 +43,7 @@ Answer with a JSON array and nothing else: no preamble, no explanation, no code 
 {"op":"add","text":"the memory","about":["a subject"]}
 {"op":"update","memory":3,"text":"the whole new text","about":["a subject"]}
 {"op":"forget","memory":3}
+{"op":"confirm","memory":3}
 
 "memory" is the number of a memory you were given. "about" is a list of subjects and may be empty; leave it out of an update to keep the subjects as they are. Answer [] when nothing should change.`, guidance, "the memories");
   return {
@@ -65,7 +67,7 @@ Answer with a JSON array and nothing else: no preamble, no explanation, no code 
         const subjects = about === undefined ? {} : { about: about as string[] };
         if (op === "add" && typeof body === "string") operations.push({ op, text: body.trim(), ...subjects });
         else if (op === "update" && id && typeof body === "string") operations.push({ op, id, text: body.trim(), ...subjects });
-        else if (op === "forget" && id) operations.push({ op, id });
+        else if ((op === "forget" || op === "confirm") && id) operations.push({ op, id });
         else return undefined;
       }
       return operations;

@@ -6,7 +6,7 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 129 tests: 70 on the in-memory plugs, 26 each on PostgreSQL and SQLite, and
+Built, with 134 tests: 73 on the in-memory plugs, 27 each on PostgreSQL and SQLite, and
 7 on the evaluation runner:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
@@ -159,8 +159,8 @@ What a memory knows about itself, and the ways to change it.
 | Work | Closes | Size | Done when |
 | --- | --- | --- | --- |
 | Subjects on each memory | | Done | Built on 2026-12-25 |
-| Where a memory came from: an `origin` the project supplies (for example a thread reference and who wrote it: a capture, the person, an agent's tool) | | M | A project can show why something is remembered; neuron never reads meaning into it |
-| How often a memory was confirmed and when last, updated by capture | | S | The summary can tell a passing remark from a standing fact without "Noted once" guesswork |
+| Where a memory came from: an `origin` the project supplies (for example a thread reference and who wrote it: a capture, the person, an agent's tool) | | Done | A project can show why something is remembered; neuron never reads meaning into it |
+| How often a memory was confirmed and when last, updated by capture | | Done | The summary can tell a passing remark from a standing fact without "Noted once" guesswork |
 | Changing memories by a request in words: a second input for the keeper, so "forget that I worked on billing" is one pass | | M | The request pass has its own evaluation cases |
 | A check for near-duplicates in `remember`: search first, and answer the existing memory when the text is the same | W4 | S | The agent tool saving the same fact twice stores it once |
 | Managing subjects: list, rename, merge | W13 | S | Two spellings of one project become one, in every memory that used either |
@@ -223,7 +223,8 @@ why storage is phase 2.
 2. **Licence.** Decided 2026-12-25: MIT, and the repository is public.
 3. **The evaluation models.** Which models the sets run on, and which model judges the
    rubric.
-4. **What an origin may hold.** Which fields neuron names, and which stay the project's own.
+4. **What an origin may hold.** Decided 2026-12-25: who wrote the text (`capture`,
+   `person` or `agent`) and one reference of the project's own.
 5. **One capture at a time.** Settled in phase 1 without a lock; see there.
 6. **Who decides a safety failure.** Whether a failed safety case blocks a release
    outright.

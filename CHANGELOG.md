@@ -5,6 +5,14 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- **Breaking:** an entry has `origin`, `confirmed` and `confirmedAt`, and an earlier text
+  has `origin`. `EntryStore.add` and `update` take an `origin`, and `apply` takes it on
+  what it writes and has a new change, `confirm`. PostgreSQL needs
+  `migrations/002_origin.sql`; a SQLite database must be made anew.
+- `remember` and `update` take an `origin`. A capture takes a `ref` and gives what it
+  writes the origin `capture`; the agent tools give `agent`.
+- The ready-made keeper confirms a memory the turns show again, and a capture counts
+  `confirmed`. A summary made from memories is told how often each was confirmed.
 - Recall that merges words and meaning no longer lets weak word matches push out the
   best match by meaning: a word match under half of the best is dropped in a merge, and
   a memory one search did not list ranks right after that search's last. The in-memory

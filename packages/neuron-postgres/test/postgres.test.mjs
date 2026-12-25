@@ -15,7 +15,7 @@ else {
   const pool = new pg.Pool({ connectionString: url, max: 12, options: `-c search_path=${schema}` });
   test.before(async () => {
     await pool.query(`create schema ${schema}`);
-    await pool.query(readFileSync(new URL("../migrations/001_init.sql", import.meta.url), "utf8"));
+    for (const file of ["001_init.sql", "002_origin.sql"]) await pool.query(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
   });
   test.after(async () => { await pool.query(`drop schema ${schema} cascade`); await pool.end(); });
   const empty = () => pool.query("truncate neuron_memories, neuron_memory_versions, neuron_scopes, neuron_entries, neuron_entry_versions, neuron_captures");
@@ -53,7 +53,7 @@ else {
     const entries = plug.postgresEntries(pool, { language: "english" });
     const deps = { store: plug.postgresStore(pool), entries, text: plug.postgresTextSearch(pool, { language: "english" }), callModel: async () => JSON.stringify([{ op: "add", text: "Ada leads the billing team.", about: ["Payments"] }]) };
     const own = { capture: () => ({ system: "s", prompt: "p", maxOutputTokens: 10 }), parse: answer => JSON.parse(answer) };
-    assert.deepEqual(await neuron.capture(deps, { scope: "user:1", keeper: own, input: null }), { outcome: "changed", added: 1, updated: 0, forgotten: 0, skipped: 0 });
+    assert.deepEqual(await neuron.capture(deps, { scope: "user:1", keeper: own, input: null }), { outcome: "changed", added: 1, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 });
     assert.deepEqual((await neuron.recall(deps, { scope: "user:1", query: "who is leading teams?" })).map(entry => entry.text), ["Ada leads the billing team."]);
     assert.deepEqual(await neuron.recall(deps, { scope: "user:2", query: "billing" }), []);
     assert.deepEqual(await neuron.subjects(deps, { scope: "user:1" }), [{ subject: "Payments", count: 1 }]);

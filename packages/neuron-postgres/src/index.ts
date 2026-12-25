@@ -1,4 +1,4 @@
-import type { Change, Entry, EntryStore, EntryVersion, Memory, NeuronStore, Reason, TextSearch, Version } from "neuron";
+import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, Version } from "neuron";
 
 /** What these stores need of a database client. A `Pool` of the `pg` package fits as it is. */
 export interface Queryable { query(text: string, values?: unknown[]): Promise<{ rows: any[] }> }
@@ -60,7 +60,8 @@ export function postgresStore(pool: Pool, { keep = 20 }: { keep?: number } = {})
   };
 }
 
-const entry = (row: any): Entry => ({ id: row.id, text: row.text, about: row.about, version: row.version, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) });
+const entry = (row: any): Entry => ({ id: row.id, text: row.text, about: row.about, origin: row.origin ?? null, confirmed: row.confirmed, confirmedAt: row.confirmed_at ? iso(row.confirmed_at) : null, version: row.version, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) });
+const stored = (origin: Origin | undefined) => origin ? JSON.stringify(origin) : null;
 const lower = (about: string[]) => about.map(subject => subject.toLowerCase());
 
 /**
@@ -77,17 +78,19 @@ export function postgresEntries(pool: Pool, { keep = 20, language = "simple" }: 
   };
   const moved = (db: Queryable, scope: string) => db.query("update neuron_scopes set revision = revision + 1 where scope = $1", [scope]);
   const searchable = "to_tsvector($5::regconfig, array_to_string($3::text[], ' ') || ' ' || $2)";
-  const add = async (db: Queryable, scope: string, { text, about }: { text: string; about: string[] }) =>
-    (await db.query(`insert into neuron_entries (scope, text, about, about_lower, search) values ($1, $2, $3, $4, ${searchable}) returning *`, [scope, text, about, lower(about), language])).rows[0];
+  const add = async (db: Queryable, scope: string, { text, about, origin }: { text: string; about: string[]; origin?: Origin }) =>
+    (await db.query(`insert into neuron_entries (scope, text, about, about_lower, search, origin) values ($1, $2, $3, $4, ${searchable}, $6::jsonb) returning *`, [scope, text, about, lower(about), language, stored(origin)])).rows[0];
   /** Changes the entry if it is there, and at `expected` when that is given. Keeps what it replaces. */
-  const change = async (db: Queryable, scope: string, id: string, { text, about, expected }: { text: string; about: string[]; expected?: number }) => {
+  const change = async (db: Queryable, scope: string, id: string, { text, about, origin, expected }: { text: string; about: string[]; origin?: Origin; expected?: number }) => {
     const [before] = (await db.query("select * from neuron_entries where scope = $1 and id = $2", [scope, id])).rows;
     if (!before || (expected !== undefined && before.version !== expected)) return undefined;
-    await db.query("insert into neuron_entry_versions (scope, id, version, text, about, at) values ($1, $2, $3, $4, $5, $6)", [scope, id, before.version, before.text, before.about, before.updated_at]);
+    await db.query("insert into neuron_entry_versions (scope, id, version, text, about, origin, at) values ($1, $2, $3, $4, $5, $6::jsonb, $7)", [scope, id, before.version, before.text, before.about, before.origin ? JSON.stringify(before.origin) : null, before.updated_at]);
     await db.query("delete from neuron_entry_versions where scope = $1 and id = $2 and version <= $3", [scope, id, before.version - keep]);
-    return (await db.query(`update neuron_entries set text = $2, about = $3, about_lower = $4, search = ${searchable}, version = version + 1, updated_at = now(), changed = nextval('neuron_entry_changes')
-      where scope = $1 and id = $6 returning *`, [scope, text, about, lower(about), language, id])).rows[0];
+    return (await db.query(`update neuron_entries set text = $2, about = $3, about_lower = $4, search = ${searchable}, origin = $7::jsonb, version = version + 1, updated_at = now(), changed = nextval('neuron_entry_changes')
+      where scope = $1 and id = $6 returning *`, [scope, text, about, lower(about), language, id, stored(origin)])).rows[0];
   };
+  /** Counts one more confirmation. The text, its version and the entry's place in `list` stay. */
+  const confirm = async (db: Queryable, scope: string, id: string) => (await db.query("update neuron_entries set confirmed = confirmed + 1, confirmed_at = now() where scope = $1 and id = $2 returning id", [scope, id])).rows.length > 0;
   const remove = async (db: Queryable, scope: string, id: string) => (await db.query("delete from neuron_entries where scope = $1 and id = $2 returning id", [scope, id])).rows.length > 0;
 
   return {
@@ -120,7 +123,7 @@ export function postgresEntries(pool: Pool, { keep = 20, language = "simple" }: 
     },
     async history(scope, id, limit) {
       const { rows } = await pool.query("select * from neuron_entry_versions where scope = $1 and id = $2 order by version desc limit $3", [scope, id, limit]);
-      return rows.map((row): EntryVersion => ({ version: row.version, text: row.text, about: row.about, at: iso(row.at) }));
+      return rows.map((row): EntryVersion => ({ version: row.version, text: row.text, about: row.about, origin: row.origin ?? null, at: iso(row.at) }));
     },
     clear(scope) {
       return transaction(pool, async db => {
@@ -146,6 +149,7 @@ export function postgresEntries(pool: Pool, { keep = 20, language = "simple" }: 
         for (const item of changes as Change[]) {
           if (item.op === "add") done.push((await add(db, scope, item)).id);
           else if (item.op === "update") done.push((await change(db, scope, item.id, item)) ? item.id : null);
+          else if (item.op === "confirm") done.push((await confirm(db, scope, item.id)) ? item.id : null);
           else done.push((await remove(db, scope, item.id)) ? item.id : null);
         }
         await moved(db, scope);

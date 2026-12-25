@@ -1,4 +1,4 @@
-import { ENTRY_LIMITS, forget, recall, remember, type EntryDeps } from "./entries";
+import { ENTRY_LIMITS, forget, recall, remember, type EntryDeps, type Origin } from "./entries";
 import { check, checkScope } from "./text";
 
 /** A tool in no framework's format: map it to the one your agent uses. */
@@ -22,10 +22,12 @@ const string = (value: unknown, name: string): string => {
 /**
  * `remember`, `recall` and `forget` for an agent, as plain definitions. The scope is fixed here and is never an input the
  * model fills in: a model that could name the scope could read another person's memories. `describe` replaces a
- * description, for a project that wants its own words.
+ * description, for a project that wants its own words. `ref` is the project's reference to where the agent runs, such as a
+ * thread's ID: what the agent remembers gets the origin "agent" with it.
  */
-export function tools(deps: EntryDeps, { scope, describe = {} }: { scope: string; describe?: Partial<Record<Tool["name"], string>> }): Tool[] {
+export function tools(deps: EntryDeps, { scope, describe = {}, ref }: { scope: string; describe?: Partial<Record<Tool["name"], string>>; ref?: string }): Tool[] {
   checkScope(scope);
+  const origin: Origin = ref === undefined ? { by: "agent" } : { by: "agent", ref };
   const text = { type: "string", minLength: 1 };
   return [
     {
@@ -34,7 +36,7 @@ export function tools(deps: EntryDeps, { scope, describe = {} }: { scope: string
       async handler(input) {
         const { text: fact, about } = object(input);
         check(about === undefined || (Array.isArray(about) && about.every(subject => typeof subject === "string")), '"about" is a list of strings');
-        const { id } = await remember(deps, { scope, text: string(fact, "text").trim(), ...(about === undefined ? {} : { about: about as string[] }) });
+        const { id } = await remember(deps, { scope, origin, text: string(fact, "text").trim(), ...(about === undefined ? {} : { about: about as string[] }) });
         return { id };
       },
     },

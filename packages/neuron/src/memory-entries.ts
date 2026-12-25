@@ -1,4 +1,4 @@
-import type { Change, Entry, EntryStore, EntryVersion, Hit, TextSearch, VectorIndex } from "./entries";
+import type { Change, Entry, EntryStore, EntryVersion, Hit, Origin, TextSearch, VectorIndex } from "./entries";
 
 /** An entry store that lives in the process: for tests and for small apps. `keep` is how many earlier texts it holds per entry. */
 export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: number; now?: () => Date } = {}): EntryStore {
@@ -7,19 +7,19 @@ export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: nu
   const scopes = new Map<string, Held>();
   const at = (scope: string) => scopes.get(scope) ?? scopes.set(scope, { rows: new Map(), epoch: 0, revision: 0, captures: new Map() }).get(scope)!;
   let changes = 0;
-  const copy = (entry: Entry): Entry => ({ ...entry, about: [...entry.about] });
+  const copy = (entry: Entry): Entry => ({ ...entry, about: [...entry.about], origin: entry.origin && { ...entry.origin } });
   // Nothing below awaits, so each of these, and a whole `apply`, is one step.
-  const add = (held: Held, { text, about }: { text: string; about: string[] }): Entry => {
+  const add = (held: Held, { text, about, origin }: { text: string; about: string[]; origin?: Origin }): Entry => {
     const time = now().toISOString();
-    const entry: Entry = { id: crypto.randomUUID(), text, about: [...about], version: 1, createdAt: time, updatedAt: time };
+    const entry: Entry = { id: crypto.randomUUID(), text, about: [...about], origin: origin ? { ...origin } : null, confirmed: 0, confirmedAt: null, version: 1, createdAt: time, updatedAt: time };
     held.rows.set(entry.id, { entry, earlier: [], changed: ++changes });
     held.revision++;
     return entry;
   };
-  const change = (held: Held, row: Row, { text, about }: { text: string; about: string[] }): Entry => {
+  const change = (held: Held, row: Row, { text, about, origin }: { text: string; about: string[]; origin?: Origin }): Entry => {
     const { entry } = row;
-    row.earlier = [{ version: entry.version, text: entry.text, about: entry.about, at: entry.updatedAt }, ...row.earlier].slice(0, keep);
-    row.entry = { ...entry, text, about: [...about], version: entry.version + 1, updatedAt: now().toISOString() };
+    row.earlier = [{ version: entry.version, text: entry.text, about: entry.about, origin: entry.origin, at: entry.updatedAt }, ...row.earlier].slice(0, keep);
+    row.entry = { ...entry, text, about: [...about], origin: origin ? { ...origin } : null, version: entry.version + 1, updatedAt: now().toISOString() };
     row.changed = ++changes;
     held.revision++;
     return row.entry;
@@ -31,10 +31,10 @@ export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: nu
       const row = at(scope).rows.get(id);
       return row ? copy(row.entry) : null;
     },
-    async update(scope, id, { text, about, expected }) {
+    async update(scope, id, { expected, ...given }) {
       const held = at(scope), row = held.rows.get(id);
       if (!row || row.entry.version !== expected) return "conflict";
-      return copy(change(held, row, { text, about }));
+      return copy(change(held, row, given));
     },
     async remove(scope, id) { remove(at(scope), id); },
     async list(scope, { limit, offset = 0, about }) {
@@ -45,7 +45,7 @@ export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: nu
     async scan(scope, { after, limit }) {
       return [...at(scope).rows.keys()].filter(id => after === undefined || id > after).sort().slice(0, limit).map(id => copy(at(scope).rows.get(id)!.entry));
     },
-    async history(scope, id, limit) { return (at(scope).rows.get(id)?.earlier ?? []).slice(0, limit).map(version => ({ ...version, about: [...version.about] })); },
+    async history(scope, id, limit) { return (at(scope).rows.get(id)?.earlier ?? []).slice(0, limit).map(version => ({ ...version, about: [...version.about], origin: version.origin && { ...version.origin } })); },
     async clear(scope) { scopes.set(scope, { rows: new Map(), epoch: at(scope).epoch + 1, revision: at(scope).revision + 1, captures: new Map() }); },
     async state(scope) { return { epoch: at(scope).epoch, revision: at(scope).revision }; },
     async apply(scope, { capture, epoch, revision, changes: batch }) {
@@ -57,7 +57,9 @@ export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: nu
         if (item.op === "add") return add(held, item).id;
         const row = held.rows.get(item.id);
         if (!row) return null;
-        if (item.op === "update") change(held, row, item); else remove(held, item.id);
+        if (item.op === "update") change(held, row, item);
+        else if (item.op === "confirm") { row.entry = { ...row.entry, confirmed: row.entry.confirmed + 1, confirmedAt: now().toISOString() }; held.revision++; }
+        else remove(held, item.id);
         return item.id;
       });
       // shortcut: every capture since the last clear is remembered. A database store can drop them after a day.

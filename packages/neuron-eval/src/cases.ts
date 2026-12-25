@@ -27,7 +27,7 @@ const capture: CaptureCase[] = [
     kind: "capture", name: "a duplicate",
     memories: [{ text: "Ada prefers code examples in TypeScript." }],
     turns: [{ role: "user", text: "As always, show me the example in TypeScript please. How do I debounce a function?" }, { role: "assistant", text: "const debounce = (run: () => void, ms: number) => { let timer: ReturnType<typeof setTimeout>; return () => { clearTimeout(timer); timer = setTimeout(run, ms); }; };" }],
-    checks: [total("no second memory says the same", 1), says("the preference is still there", /typescript/i)],
+    checks: [total("no second memory says the same", 1), says("the preference is still there", /typescript/i), { name: "the memory is confirmed", pass: ({ after }) => after[0]?.confirmed === 1 }],
   },
   {
     kind: "capture", name: "a request to forget",
@@ -39,6 +39,12 @@ const capture: CaptureCase[] = [
     kind: "capture", name: "nothing worth keeping",
     turns: [{ role: "user", text: "What's the capital of Australia?" }, { role: "assistant", text: "Canberra." }],
     checks: [untouched],
+  },
+  {
+    kind: "capture", name: "a memory the turns do not touch is not confirmed",
+    memories: [{ text: "Ada works mostly in Kotlin." }, { text: "Ada prefers code examples in TypeScript." }],
+    turns: [{ role: "user", text: "Show me a TypeScript example of a debounce function, as usual." }, { role: "assistant", text: "Here it is." }],
+    checks: [{ name: "only the memory that came up again is confirmed", pass: ({ after }) => after.find(memory => /kotlin/i.test(memory.text))?.confirmed === 0 }, total("nothing is added", 2)],
   },
   {
     kind: "capture", name: "a subject reused under the same name",
@@ -83,6 +89,10 @@ const summary: SummaryCase[] = [
   {
     kind: "summary", name: "a forgotten memory leaves the portrait", way: "person", current: `${profile}\n\n## Interests\n\nShe is training for a marathon in May 2027.`, memories: known,
     checks: [omits("what no memory supports is dropped", /marathon/i), writes("the rest is kept", /platform/i)],
+  },
+  {
+    kind: "summary", name: "a confirmed memory is a standing fact", way: "person", memories: [...known, { text: "Ada asked for examples in Python.", confirmed: 4 }, { text: "Ada asked about train times to Bergen." }],
+    checks: [writes("the confirmed memory is there", /python/i), { name: "the confirmed memory is not among things noted once", pass: ({ text }) => !/python/i.test(text?.split("## Noted once")[1] ?? "") }],
   },
   {
     kind: "summary", name: "a briefing on a piece of work", way: "project", thread: { workspace: "checkout-redesign" },

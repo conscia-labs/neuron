@@ -121,6 +121,29 @@ export function entryStoreContract(make: () => EntryStore | Promise<EntryStore>)
       const both = await Promise.all(["left", "right"].map(text => store.update(a, id, { text, about: [], expected: 2 })));
       expect(both.filter(result => result === "conflict").length === 1, "of two updates at one version only one lands");
     } },
+    { name: "an entry keeps where its text came from, and a confirm counts without changing it", async run() {
+      const store = await make();
+      const plain = await store.add(a, { text: "one", about: [] });
+      expect(plain.origin === null && plain.confirmed === 0 && plain.confirmedAt === null, "a new entry has no origin unless one is given, and was never confirmed");
+      const entry = await store.add(a, { text: "two", about: [], origin: { by: "capture", ref: "thread:1" } });
+      expect(entry.origin?.by === "capture" && entry.origin.ref === "thread:1", "add keeps the origin");
+      const changed = await store.update(a, entry.id, { text: "three", about: [], origin: { by: "person" }, expected: 1 });
+      expect(changed !== "conflict" && changed.origin?.by === "person" && changed.origin.ref === undefined, "an update's origin replaces the one before");
+      expect((await store.history(a, entry.id, 10))[0]?.origin?.ref === "thread:1", "the earlier text keeps its own origin");
+      const bare = await store.update(a, entry.id, { text: "four", about: [], expected: 2 });
+      expect(bare !== "conflict" && bare.origin === null, "an update without an origin leaves none");
+      const before = await store.state(a);
+      const applied = await store.apply(a, { capture: "contract:confirm", ...before, changes: [
+        { op: "confirm", id: plain.id }, { op: "confirm", id: plain.id }, { op: "confirm", id: "contract:no-such-id" }, { op: "add", text: "five", about: [], origin: { by: "capture" } },
+      ] });
+      expect(Array.isArray(applied) && applied[0] === plain.id && applied[2] === null, "a confirm answers the entry's ID, or null when it is not there");
+      const confirmed = await store.get(a, plain.id);
+      expect(confirmed?.confirmed === 2 && !Number.isNaN(Date.parse(confirmed.confirmedAt ?? "")), "each confirm counts, and the time of the last is kept");
+      expect(confirmed?.version === 1 && confirmed.updatedAt === plain.updatedAt && confirmed.text === "one", "a confirm changes neither the text, its version nor its date");
+      expect((await store.state(a)).revision > before.revision, "a confirm moves the revision");
+      expect((await store.get(a, (applied as string[])[3]!))?.origin?.by === "capture", "an entry added through apply keeps its origin");
+      expect((await store.scan(a, { limit: 10 })).find(found => found.id === plain.id)?.confirmed === 2 && (await store.list(a, { limit: 10 })).find(found => found.id === plain.id)?.confirmed === 2, "list and scan answer the same record");
+    } },
     { name: "history holds an entry's earlier texts, newest first", async run() {
       const store = await make();
       const { id } = await store.add(a, { text: "one", about: [] });

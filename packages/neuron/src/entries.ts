@@ -1,26 +1,37 @@
 import { check, checkPlug, checkScope, observed, storable, type Observed } from "./text";
 
 /**
- * One separate memory under a scope. `about` names what it concerns: a project, a system, a team, a person. `version` starts
- * at 1 and goes up with every change.
+ * Where a memory's text came from: `by` says who wrote it (a capture, the person themself, or an agent's tool), and `ref` is
+ * the project's own reference, such as a thread's ID. neuron stores both and hands them back; it never acts on them.
  */
-export type Entry = { id: string; text: string; about: string[]; version: number; createdAt: string; updatedAt: string };
+export type Origin = { by: "capture" | "person" | "agent"; ref?: string };
 
-/** What an entry held before. */
-export type EntryVersion = { version: number; text: string; about: string[]; at: string };
+/**
+ * One separate memory under a scope. `about` names what it concerns: a project, a system, a team, a person. `version` starts
+ * at 1 and goes up with every change to the text or the subjects. `origin` is where the current text came from, null when
+ * the project did not say. `confirmed` counts the captures that met the same fact again, and `confirmedAt` is the last one.
+ */
+export type Entry = { id: string; text: string; about: string[]; origin: Origin | null; confirmed: number; confirmedAt: string | null; version: number; createdAt: string; updatedAt: string };
+
+/** What an entry held before, and where that text came from. */
+export type EntryVersion = { version: number; text: string; about: string[]; origin: Origin | null; at: string };
 
 /** What a search plug answers: an entry's ID and how well it matched, higher is better. */
 export type Hit = { id: string; score: number };
 
 /** One change a capture makes, as the store applies it. */
-export type Change = { op: "add"; text: string; about: string[] } | { op: "update"; id: string; text: string; about: string[] } | { op: "remove"; id: string };
+export type Change = { op: "add"; text: string; about: string[]; origin?: Origin } | { op: "update"; id: string; text: string; about: string[]; origin?: Origin } | { op: "remove"; id: string } | { op: "confirm"; id: string };
 
 /** Where the project keeps its entries. The only plug the entries layer needs. */
 export interface EntryStore {
-  add(scope: string, entry: { text: string; about: string[] }): Promise<Entry>;
+  /** A new entry, never confirmed. Without an `origin` it has none. */
+  add(scope: string, entry: { text: string; about: string[]; origin?: Origin }): Promise<Entry>;
   get(scope: string, id: string): Promise<Entry | null>;
-  /** Writes only when the entry is at `expected`, as one step, and keeps what it replaces. "conflict" also for an entry that is gone. */
-  update(scope: string, id: string, change: { text: string; about: string[]; expected: number }): Promise<Entry | "conflict">;
+  /**
+   * Writes only when the entry is at `expected`, as one step, and keeps what it replaces. The origin becomes the one given,
+   * or none: it belongs to the text. "conflict" also for an entry that is gone.
+   */
+  update(scope: string, id: string, change: { text: string; about: string[]; origin?: Origin; expected: number }): Promise<Entry | "conflict">;
   /** Deletes the entry and its earlier texts. */
   remove(scope: string, id: string): Promise<void>;
   /** The scope's entries, the most recently changed first. With `about`, only those that name that subject, whatever its case. */
@@ -36,7 +47,8 @@ export interface EntryStore {
   /**
    * A capture's changes, written as one step: all of them or none. "stale" when the scope was cleared since `epoch`,
    * "conflict" when anything in it changed since `revision`. Otherwise one answer per change, in order: the entry's ID, or
-   * null for an entry that is not there. A `capture` ID the store has applied since the scope's last clear writes nothing
+   * null for an entry that is not there. A "confirm" adds one to the entry's `confirmed` and sets `confirmedAt`; its version,
+   * its text's date and its place in `list` stay. A `capture` ID the store has applied since the scope's last clear writes nothing
    * and answers what it answered the first time, so a capture that is sent twice lands once.
    */
   apply(scope: string, batch: { capture: string; epoch: number; revision: number; changes: Change[] }): Promise<(string | null)[] | "stale" | "conflict">;
@@ -69,10 +81,26 @@ export interface Reranker { rerank(query: string, texts: string[]): Promise<numb
 export type EntryDeps = { entries: EntryStore; text?: TextSearch; embedder?: Embedder; vectors?: VectorIndex; reranker?: Reranker } & Observed;
 
 /** The entries layer's limits, in characters unless said otherwise. */
-export const ENTRY_LIMITS = { text: 2_000, subjects: 8, subject: 100, query: 1_000, recall: 8, recallMax: 50, list: 1_000, history: 100 } as const;
+export const ENTRY_LIMITS = { text: 2_000, subjects: 8, subject: 100, ref: 200, query: 1_000, recall: 8, recallMax: 50, list: 1_000, history: 100 } as const;
 
 /** In a merge with meaning, a word match scoring under this share of the best word match is dropped. */
 const WEAK_WORDS = 0.5;
+
+/** An origin as it is stored, or undefined when it does not fit: `by` is one of the three, `ref` is 1 to 200 characters. */
+export function fitOrigin(origin: unknown): Origin | undefined {
+  if (typeof origin !== "object" || origin === null) return undefined;
+  const { by, ref } = origin as Record<string, unknown>;
+  if (by !== "capture" && by !== "person" && by !== "agent") return undefined;
+  if (ref === undefined) return { by };
+  return typeof ref === "string" && storable(ref, ENTRY_LIMITS.ref) ? { by, ref } : undefined;
+}
+
+function checkOrigin(origin: Origin | undefined): { origin?: Origin } {
+  if (origin === undefined) return {};
+  const fitted = fitOrigin(origin);
+  check(fitted !== undefined, `an origin is by "capture", "person" or "agent", with a reference of 1 to ${ENTRY_LIMITS.ref} characters`);
+  return { origin: fitted };
+}
 
 const checkText = (text: string) => check(storable(text, ENTRY_LIMITS.text), `an entry is 1 to ${ENTRY_LIMITS.text} characters`);
 export const checkId = (id: string) => check(storable(id, 200), "an entry ID is 1 to 200 characters");
@@ -112,28 +140,28 @@ export async function embed(embedder: Embedder, texts: string[], kind: "entry" |
 }
 
 /** Stores one memory. Its vector is made before anything is stored, so a failing embedder leaves nothing half done. */
-export async function remember(deps: EntryDeps, { scope, text, about = [] }: { scope: string; text: string; about?: string[] }): Promise<Entry> {
+export async function remember(deps: EntryDeps, { scope, text, about = [], origin }: { scope: string; text: string; about?: string[]; origin?: Origin }): Promise<Entry> {
   checkScope(scope); checkText(text);
-  const subjects = checkAbout(about);
+  const subjects = checkAbout(about), from = checkOrigin(origin);
   const by = meaning(deps);
   return observed(deps, "remember", scope, async () => {
     const vector = by && (await embed(by.embedder, [embedded(text, subjects)], "entry"))[0]!;
-    const entry = await deps.entries.add(scope, { text, about: subjects });
+    const entry = await deps.entries.add(scope, { text, about: subjects, ...from });
     if (by && vector) await by.vectors.upsert(scope, entry.id, vector, by.embedder.model);
     return entry;
   });
 }
 
-/** Changes an entry at the version the caller read. Without `about` it stays about what it was. */
-export async function update(deps: EntryDeps, { scope, id, text, about, expected }: { scope: string; id: string; text: string; about?: string[]; expected: number }): Promise<Entry | "conflict"> {
+/** Changes an entry at the version the caller read. Without `about` it stays about what it was. The origin is the new text's: the one given, or none. */
+export async function update(deps: EntryDeps, { scope, id, text, about, origin, expected }: { scope: string; id: string; text: string; about?: string[]; origin?: Origin; expected: number }): Promise<Entry | "conflict"> {
   checkScope(scope); checkId(id); checkText(text);
-  const given = about && checkAbout(about);
+  const given = about && checkAbout(about), from = checkOrigin(origin);
   const by = meaning(deps);
   return observed(deps, "update", scope, async () => {
     const subjects = given ?? (await deps.entries.get(scope, id))?.about;
     if (!subjects) return "conflict";
     const vector = by && (await embed(by.embedder, [embedded(text, subjects)], "entry"))[0]!;
-    const entry = await deps.entries.update(scope, id, { text, about: subjects, expected });
+    const entry = await deps.entries.update(scope, id, { text, about: subjects, ...from, expected });
     if (entry !== "conflict" && by && vector) await by.vectors.upsert(scope, id, vector, by.embedder.model);
     return entry;
   }, entry => ({ outcome: entry === "conflict" ? "conflict" : "ok" }));

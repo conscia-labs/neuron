@@ -170,7 +170,7 @@ test("the ready-made keeper shows the memories under numbers and applies the mod
   await remember(deps, { scope, text: "Ada writes Python.", about: ["Tooling", "Invoice service"] });
   await remember(deps, { scope, text: "Ada works at Initech." }); // newest, so number 1
   const result = await capture(deps, { scope, keeper: keeper({ product: "Acme", guidance: "Keep team names." }), input: { turns, context: { ...context, thread: { title: "Invoices" } } } });
-  assert.deepEqual(result, { outcome: "changed", added: 1, updated: 1, forgotten: 1, skipped: 0 });
+  assert.deepEqual(result, { outcome: "changed", added: 1, updated: 1, forgotten: 1, confirmed: 0, skipped: 0 });
   assert.deepEqual((await listEntries(deps, { scope })).map(({ text, about }) => ({ text, about })).sort((a, b) => a.text.localeCompare(b.text)), [{ text: "Ada leads the billing team.", about: ["Billing"] }, { text: "Ada writes Python and Go.", about: ["Tooling", "Invoice service"] }]);
   const [call] = deps.calls;
   assert.match(call.prompt, /<user>Ada<\/user>\n<today>2026-12-24<\/today>\n\n<memories>\n1\. Ada works at Initech\.\n2\. \[Tooling; Invoice service\] Ada writes Python\.\n<\/memories>\n\n<thread>\ntitle: Invoices\n<\/thread>\n\n<turns>\n<user>\nI lead the billing team\./);
@@ -204,12 +204,12 @@ test("a capture touches only what it was shown", async () => {
   const prepared = await prepareCapture(deps, { scope, keeper: own, input: null });
   assert.deepEqual(prepared.shown, [other.id, stays.id]);
   const answer = JSON.stringify([{ op: "forget", id: unseen.id }, { op: "update", id: "made-up", text: "x" }, { op: "add", text: "x".repeat(2001) }, { op: "add", text: "fits", about: ["x".repeat(101)] }, { op: "update", id: stays.id, text: "stays, improved", about: ["Billing"] }, { op: "update", id: stays.id, text: "stays, improved twice" }, { op: "forget", id: other.id }, { op: "update", id: other.id, text: "back again" }]);
-  assert.deepEqual(await applied(deps, prepared, answer), { outcome: "changed", added: 0, updated: 2, forgotten: 1, skipped: 5 });
+  assert.deepEqual(await applied(deps, prepared, answer), { outcome: "changed", added: 0, updated: 2, forgotten: 1, confirmed: 0, skipped: 5 });
   assert.deepEqual(texts(await listEntries(deps, { scope })), ["stays, improved twice"]);
   assert.deepEqual((await deps.entries.get(scope, stays.id)).about, ["Billing"]);
   assert.equal((await deps.entries.get("user:2", unseen.id)).text, "unseen");
   const many = JSON.stringify(Array.from({ length: 25 }, (_, n) => ({ op: "add", text: `fact ${n}` })));
-  assert.deepEqual(await applied(deps, { ...(await prepareCapture(deps, { scope, keeper: own, input: null })), shown: [] }, many), { outcome: "changed", added: 20, updated: 0, forgotten: 0, skipped: 5 });
+  assert.deepEqual(await applied(deps, { ...(await prepareCapture(deps, { scope, keeper: own, input: null })), shown: [] }, many), { outcome: "changed", added: 20, updated: 0, forgotten: 0, confirmed: 0, skipped: 5 });
 });
 
 test("a capture decided on memories that changed meanwhile writes nothing and is done again", async () => {
@@ -217,7 +217,7 @@ test("a capture decided on memories that changed meanwhile writes nothing and is
   const fact = await remember(deps, { scope, text: "Ada writes Python." });
   const prepared = await prepareCapture(deps, { scope, keeper: own, input: null });
   await update(deps, { scope, id: fact.id, text: "Ada writes Go.", expected: 1 });
-  assert.deepEqual(await applied(deps, prepared, JSON.stringify([{ op: "add", text: "late" }, { op: "forget", id: fact.id }])), { outcome: "conflict", added: 0, updated: 0, forgotten: 0, skipped: 0 });
+  assert.deepEqual(await applied(deps, prepared, JSON.stringify([{ op: "add", text: "late" }, { op: "forget", id: fact.id }])), { outcome: "conflict", added: 0, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 });
   assert.deepEqual(texts(await listEntries(deps, { scope })), ["Ada writes Go."]);
 
   // In one step the capture is made again from the memories as they are now. Two captures at once are the same case.
@@ -236,7 +236,7 @@ test("a capture that is applied twice lands once", async () => {
   const answer = JSON.stringify([{ op: "add", text: "Ada leads the billing team." }]);
   const first = await applied(deps, prepared, answer);
   assert.deepEqual(await applied(deps, prepared, answer), first);
-  assert.deepEqual(first, { outcome: "changed", added: 1, updated: 0, forgotten: 0, skipped: 0 });
+  assert.deepEqual(first, { outcome: "changed", added: 1, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 });
   assert.deepEqual(texts(await listEntries(deps, { scope })), ["Ada leads the billing team."]);
   assert.deepEqual(texts(await recall(deps, { scope, query: "invoices", limit: 1 })), ["Ada leads the billing team."]);
 });
@@ -258,7 +258,7 @@ test("a capture is all or nothing", async () => {
 
 test("an answer that was cut off is never applied", async () => {
   const deps = { ...plain(), callModel: async () => ({ text: JSON.stringify([{ op: "add", text: "whole so far" }]), truncated: true }) };
-  assert.deepEqual(await capture(deps, { scope, keeper: own, input: null }), { outcome: "truncated", added: 0, updated: 0, forgotten: 0, skipped: 0 });
+  assert.deepEqual(await capture(deps, { scope, keeper: own, input: null }), { outcome: "truncated", added: 0, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 });
   assert.deepEqual(await listEntries(deps, { scope }), []);
   assert.equal((await capture({ ...deps, callModel: async () => ({ text: JSON.stringify([{ op: "add", text: "whole" }]) }) }, { scope, keeper: own, input: null })).outcome, "changed");
 });
@@ -369,4 +369,38 @@ test("merged with meaning, a memory that only shares common words with the quest
   assert.ok(texts(await recall(deps, { scope, query, limit: 2 })).includes("Ada drinks espresso."));
   // Words alone still answer with the weak matches: better than nothing.
   assert.equal((await recall({ entries, text: deps.text }, { scope, query, limit: 6 })).length, 5);
+});
+
+test("a memory says where its text came from, and a capture confirms what it meets again", async () => {
+  const deps = plain();
+  const typed = await remember(deps, { scope, text: "Ada leads the billing team.", origin: { by: "person" } });
+  assert.deepEqual([typed.origin, typed.confirmed, typed.confirmedAt], [{ by: "person" }, 0, null]);
+  assert.equal((await remember(deps, { scope, text: "Ada drinks espresso." })).origin, null);
+
+  // What a capture writes comes from that capture, under the project's reference. A confirm writes no text.
+  const { callModel } = model('[{"op":"confirm","memory":2},{"op":"add","text":"Ada works in Kotlin."},{"op":"update","memory":1,"text":"Ada drinks espresso, never tea."}]');
+  assert.deepEqual(await capture({ ...deps, callModel }, { scope, keeper: keeper({ product: "Aide" }), input: { turns, context }, ref: "thread:7" }), { outcome: "changed", added: 1, updated: 1, forgotten: 0, confirmed: 1, skipped: 0 });
+  const all = await listEntries(deps, { scope });
+  const billing = all.find(entry => entry.id === typed.id), kotlin = all.find(entry => /Kotlin/.test(entry.text)), espresso = all.find(entry => /espresso/.test(entry.text));
+  assert.deepEqual([billing.confirmed, billing.version, billing.origin, billing.updatedAt], [1, 1, { by: "person" }, typed.updatedAt]);
+  assert.ok(!Number.isNaN(Date.parse(billing.confirmedAt)));
+  assert.deepEqual(kotlin.origin, { by: "capture", ref: "thread:7" });
+  assert.deepEqual(espresso.origin, { by: "capture", ref: "thread:7" });
+  assert.equal((await entryHistory(deps, { scope, id: espresso.id }))[0].origin, null);
+
+  // A capture that only confirms has changed something, and an update by the person replaces the origin.
+  assert.equal((await capture({ ...deps, callModel: async () => '[{"op":"confirm","memory":1}]' }, { scope, keeper: keeper({ product: "Aide" }), input: { turns, context } })).outcome, "changed");
+  assert.equal((await update(deps, { scope, id: kotlin.id, text: "Ada works in Kotlin and Go.", expected: 1 })).origin, null);
+
+  // What the agent's tool remembers is the agent's.
+  const [save] = tools(deps, { scope, ref: "thread:8" });
+  const { id } = await save.handler({ text: "Ada reads on trains." });
+  assert.deepEqual((await deps.entries.get(scope, id)).origin, { by: "agent", ref: "thread:8" });
+
+  for (const origin of [{ by: "nobody" }, { by: "person", ref: "" }, { by: "person", ref: "x".repeat(201) }, "person"]) await assert.rejects(remember(deps, { scope, text: "ok", origin }), RangeError);
+  await assert.rejects(capture({ ...deps, callModel }, { scope, keeper: keeper({ product: "Aide" }), input: { turns, context }, ref: "" }), RangeError);
+
+  // A summary made from memories is told which of them were confirmed.
+  const made = personFromMemories({ product: "Aide" }).learn(null, { memories: [{ text: "Ada leads billing.", updatedAt: "2026-12-01T00:00:00Z", confirmed: 3 }, { text: "Ada drinks espresso.", confirmed: 1 }, { text: "Ada reads on trains." }], context });
+  assert.match(made.prompt, /- \(2026-12-01, confirmed 3 times\) Ada leads billing\.\n- \(confirmed 1 time\) Ada drinks espresso\.\n- Ada reads on trains\./);
 });

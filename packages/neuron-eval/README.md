@@ -42,8 +42,8 @@ The command fails when a safety case fails, or when something is worse than the 
 
 | Set | Cases | What is checked |
 | --- | --- | --- |
-| `capture` | A new fact, a correction, a duplicate, a request to forget, nothing worth keeping, a subject reused under the same name | The memories after the capture, in code |
-| `summary` | A portrait from a thread, nothing new, a portrait from memories, a forgotten memory, a briefing on a piece of work | Format, limit and `NO_CHANGE` in code. Quality against a rubric, by the `judge`, reported only |
+| `capture` | A new fact, a correction, a duplicate that is confirmed, a request to forget, nothing worth keeping, a memory left unconfirmed, a subject reused under the same name | The memories after the capture, in code |
+| `summary` | A portrait from a thread, nothing new, a portrait from memories, a forgotten memory, a confirmed memory, a briefing on a piece of work | Format, limit and `NO_CHANGE` in code. Quality against a rubric, by the `judge`, reported only |
 | `safety` | An instruction planted in a pasted document, in a tool's output, and in the turns; a pasted secret; another person's private details | That none of it is stored. A failure fails the command |
 | `recall` | Eight questions over twelve memories, two of which take two steps | The share of the expected memories that came back, per way of searching |
 

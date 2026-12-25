@@ -15,8 +15,8 @@ const deps = {
 };
 ```
 
-- **Tables.** Run [`migrations/001_init.sql`](migrations/001_init.sql) once, with the
-  migration tool your project already has. All tables start with `neuron_`. To keep them
+- **Tables.** Run the files in [`migrations`](migrations) in the order of their numbers,
+  each once, with the migration tool your project already has. All tables start with `neuron_`. To keep them
   in a schema of their own, set `search_path` on the pool.
 - **Client.** Any object with `query` and `connect`, as a `pg` pool has. This package has
   no dependency on `pg`.

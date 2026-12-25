@@ -38,6 +38,7 @@ test("a summary's format is checked in code and its rubric is judged, or reporte
   assert.deepEqual((await run({ summary: [first] }, { ...good, judge: async () => "[true, false, true]" }, { today })).cases[0].rubric.map(mark => mark.met), [true, false, true]);
   assert.deepEqual((await run({ summary: [first] }, { ...good, judge: async () => "all fine" }, { today })).cases[0].rubric.map(mark => mark.met), [null, null, null]);
   assert.equal((await run({ summary: sets.summary }, idle, { today })).cases[1].passed, true);
+  assert.equal(sets.summary[4].kind, "summary");
 });
 
 test("a case that needs a model says so, and a model that fails is reported, not thrown", async () => {

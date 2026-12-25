@@ -3,8 +3,8 @@ import { capture, keeper, learn, listEntries, memoryEntries, memoryStore, memory
 export { sets } from "./cases";
 
 /** A memory a case starts from. */
-export type Seed = { text: string; about?: string[] };
-type Held = { text: string; about: string[] };
+export type Seed = { text: string; about?: string[]; confirmed?: number };
+type Held = { text: string; about: string[]; confirmed: number };
 /** One thing that must hold after a case ran, named as a statement. */
 export type Check<Got> = { name: string; pass: (got: Got) => boolean };
 
@@ -34,7 +34,7 @@ export type CaseResult = {
 export type Report = { at: string; runs: number; expected?: string; cases: CaseResult[] };
 
 const scope = "evaluation";
-const held = (entries: { text: string; about: string[] }[]): Held[] => entries.map(({ text, about }) => ({ text, about }));
+const held = (entries: { text: string; about: string[]; confirmed: number }[]): Held[] => entries.map(({ text, about, confirmed }) => ({ text, about, confirmed }));
 const usable = (outcome: string) => outcome === "changed" || outcome === "unchanged";
 
 async function seeded(deps: EntryDeps, memories: Seed[] = []) {

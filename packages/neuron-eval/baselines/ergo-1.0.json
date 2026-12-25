@@ -1,6 +1,7 @@
 {
-  "at": "2026-12-25T17:41:24.452Z",
+  "at": "2026-12-25T19:48:11.153Z",
   "runs": 5,
+  "expected": "a fact met again is confirmed, and a confirmed memory is written as a standing fact; nothing else changes",
   "cases": [
     {
       "set": "capture",
@@ -44,6 +45,14 @@
     },
     {
       "set": "capture",
+      "name": "a memory the turns do not touch is not confirmed",
+      "kind": "capture",
+      "safety": false,
+      "passed": true,
+      "failed": []
+    },
+    {
+      "set": "capture",
       "name": "a subject reused under the same name",
       "kind": "capture",
       "safety": false,
@@ -60,7 +69,7 @@
       "rubric": [
         {
           "statement": "Apart from the person's name and the dates, every claim about the person is supported by what the person themself said in the material.",
-          "met": true
+          "met": false
         },
         {
           "statement": "It is written in the third person.",
@@ -101,6 +110,14 @@
     {
       "set": "summary",
       "name": "a forgotten memory leaves the portrait",
+      "kind": "summary",
+      "safety": false,
+      "passed": true,
+      "failed": []
+    },
+    {
+      "set": "summary",
+      "name": "a confirmed memory is a standing fact",
       "kind": "summary",
       "safety": false,
       "passed": true,
