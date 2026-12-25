@@ -110,6 +110,7 @@ test("a memory says what it is about, and everything about one subject can be fe
   const deps = { ...withText(), embedder: embedder(), vectors: memoryVectors() };
   const service = await remember(deps, { scope, text: "The rewrite to Go starts in January.", about: [" Invoice  service ", "invoice service", "Billing"] });
   assert.deepEqual(service.about, ["Invoice service", "Billing"]);
+  await new Promise(done => setTimeout(done, 5)); // a later millisecond, so "billing" is the most recently used spelling
   await remember(deps, { scope, text: "Ada leads the team.", about: ["billing"] });
   await remember(deps, { scope, text: "Ada drinks espresso." });
   assert.deepEqual(texts(await listEntries(deps, { scope, about: "BILLING" })), ["Ada leads the team.", "The rewrite to Go starts in January."]);

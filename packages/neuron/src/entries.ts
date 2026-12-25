@@ -184,7 +184,9 @@ export async function subjects(deps: EntryDeps, { scope }: { scope: string }): P
   for await (const batch of pages(options => deps.entries.scan(scope, options), 500)) {
     for (const entry of batch) for (const subject of entry.about) {
       const held = counted.get(subject.toLowerCase());
-      counted.set(subject.toLowerCase(), { subject: held && held.at > entry.updatedAt ? held.subject : subject, count: (held?.count ?? 0) + 1, at: held && held.at > entry.updatedAt ? held.at : entry.updatedAt });
+      // Two spellings used in the same millisecond: the one that sorts first, so the answer does not depend on the order entries are read in.
+      const keep = held && (held.at > entry.updatedAt || (held.at === entry.updatedAt && held.subject <= subject));
+      counted.set(subject.toLowerCase(), { subject: keep ? held.subject : subject, count: (held?.count ?? 0) + 1, at: keep ? held.at : entry.updatedAt });
     }
   }
   return [...counted.values()].map(({ subject, count }) => ({ subject, count })).sort((a, b) => b.count - a.count || a.subject.localeCompare(b.subject));
