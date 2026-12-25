@@ -37,8 +37,13 @@ test("an audit shows what the vector index lacks or has too much of, and reindex
   await deps.vectors.upsert(scope, kept[2].id, [1, 0, 0], "m0");
   const found = await neuron.audit(deps, { scope });
   assert.deepEqual({ ...found, missing: [...found.missing].sort() }, { entries: 119, missing: [kept[0].id, kept[2].id].sort(), leftover: [kept[1].id] });
-  assert.equal(await reindex(deps, { scope }), 119);
+  // Only what is lacking is made, so a second call has nothing to do. `all` makes every vector again.
+  const progress = [];
+  assert.equal(await reindex(deps, { scope, onProgress: step => progress.push(step) }), 2);
+  assert.deepEqual([progress.length, progress.at(-1)], [3, { seen: 119, made: 2 }]);
   assert.deepEqual(await neuron.audit(deps, { scope }), { entries: 119, missing: [], leftover: [] });
+  assert.equal(await reindex(deps, { scope }), 0);
+  assert.equal(await reindex(deps, { scope, all: true, onProgress: () => { throw new Error("listener"); } }), 119);
   assert.equal((await listEntries(deps, { scope, limit: 50, offset: 100 })).length, 19);
   assert.equal((await subjects(plain(), { scope })).length, 0);
 });
@@ -556,4 +561,44 @@ test("an export holds everything stored for a scope and nothing of another", asy
   assert.deepEqual(Object.keys(await exportScope({ store }, { scope })), ["scope", "memory"]);
   assert.deepEqual(await exportScope({ entries: deps.entries }, { scope: "user:3" }), { scope: "user:3", entries: [] });
   await assert.rejects(exportScope({}, { scope }), RangeError);
+});
+
+test("a reindex that fails midway goes on where it stopped when called again", async () => {
+  const entries = memoryEntries(), vectors = memoryVectors();
+  for (let n = 0; n < 120; n++) await entries.add(scope, { text: `Fact ${n} about billing.`, about: [] });
+  let calls = 0;
+  const failing = { model: "m1", embed: async list => { if (++calls === 2) throw new Error("down"); return list.map(() => [1, 0, 0]); } };
+  await assert.rejects(reindex({ entries, embedder: failing, vectors }, { scope }), /down/);
+  assert.equal((await neuron.audit({ entries, embedder: failing, vectors }, { scope })).missing.length, 70);
+  assert.equal(await reindex({ entries, embedder: failing, vectors }, { scope }), 70);
+  assert.deepEqual(await neuron.audit({ entries, embedder: failing, vectors }, { scope }), { entries: 120, missing: [], leftover: [] });
+});
+
+test("the ready-made embedder speaks the OpenAI embeddings format", async () => {
+  const requests = [];
+  // What such an endpoint answers: one item per text, in any order, each with its place.
+  const endpoint = (status = 200) => async (url, init) => {
+    const sent = JSON.parse(init.body); requests.push({ url, headers: init.headers, sent });
+    const input = [sent.input].flat();
+    return new Response(JSON.stringify({ object: "list", data: input.map((text, index) => ({ object: "embedding", index, embedding: [text.length, index] })).reverse(), model: sent.model }), { status });
+  };
+  let token = 0;
+  const made = neuron.httpEmbedder({ url: "https://embed.example/v1/embeddings", model: "embed-1", name: "embed-1@256", batch: 2, headers: () => ({ authorization: `Bearer t${++token}` }), body: kind => ({ dimensions: 256, input_type: kind }), fetch: endpoint() });
+  assert.equal(made.model, "embed-1@256");
+  assert.deepEqual(await made.embed(["a", "bb", "ccc"], "entry"), [[1, 0], [2, 1], [3, 0]]);
+  assert.deepEqual(requests.map(({ sent }) => sent), [{ model: "embed-1", input: ["a", "bb"], dimensions: 256, input_type: "entry" }, { model: "embed-1", input: ["ccc"], dimensions: 256, input_type: "entry" }]);
+  assert.deepEqual(requests.map(({ headers }) => headers.authorization), ["Bearer t1", "Bearer t2"]);
+  // With a batch of one, the input is a single text.
+  requests.length = 0;
+  await neuron.httpEmbedder({ url: "u", model: "m", batch: 1, fetch: endpoint() }).embed(["a", "b"], "query");
+  assert.deepEqual(requests.map(({ sent }) => sent.input), ["a", "b"]);
+  // It works as neuron's embedder, and a failing or lying endpoint is the plug's fault, told without the texts.
+  const deps = { entries: memoryEntries(), embedder: neuron.httpEmbedder({ url: "u", model: "m", fetch: endpoint() }), vectors: memoryVectors() };
+  await remember(deps, { scope, text: "Ada leads billing." });
+  assert.equal((await recall(deps, { scope, query: "who leads billing?" })).length, 1);
+  const refused = await neuron.httpEmbedder({ url: "u", model: "m", fetch: endpoint(500) }).embed(["secret text"], "entry").catch(error => error);
+  assert.deepEqual([refused instanceof NeuronError, refused.kind, refused.message.includes("secret")], [true, "plug", false]);
+  const short = neuron.httpEmbedder({ url: "u", model: "m", fetch: async () => new Response(JSON.stringify({ data: [] })) });
+  await assert.rejects(short.embed(["a"], "entry"), error => error.kind === "plug");
+  assert.throws(() => neuron.httpEmbedder({ url: "", model: "m" }), RangeError);
 });

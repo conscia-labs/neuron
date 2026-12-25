@@ -12,17 +12,42 @@ if (!url && process.env.CI) throw new Error("NEURON_TEST_POSTGRES is not set: CI
 if (!url) test("neuron-postgres", { skip: "set NEURON_TEST_POSTGRES to a PostgreSQL URL to run these" }, () => {});
 else {
   const schema = `neuron_test_${process.pid}`;
-  const pool = new pg.Pool({ connectionString: url, max: 12, options: `-c search_path=${schema}` });
+  const pool = new pg.Pool({ connectionString: url, max: 12, options: `-c search_path=${schema},public` });
   test.before(async () => {
     await pool.query(`create schema ${schema}`);
-    for (const file of ["001_init.sql", "002_origin.sql"]) await pool.query(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
+    for (const file of ["001_init.sql", "002_origin.sql", "003_vectors.sql"]) await pool.query(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
   });
   test.after(async () => { await pool.query(`drop schema ${schema} cascade`); await pool.end(); });
-  const empty = () => pool.query("truncate neuron_memories, neuron_memory_versions, neuron_scopes, neuron_entries, neuron_entry_versions, neuron_captures");
+  const empty = () => pool.query("truncate neuron_memories, neuron_memory_versions, neuron_scopes, neuron_entries, neuron_entry_versions, neuron_captures, neuron_vectors");
 
   for (const { name, run } of neuron.storeContract(async () => { await empty(); return plug.postgresStore(pool); })) test(`summary store: ${name}`, run);
   for (const { name, run } of neuron.entryStoreContract(async () => { await empty(); return plug.postgresEntries(pool); })) test(`entry store: ${name}`, run);
   for (const { name, run } of neuron.textSearchContract(async () => { await empty(); return { entries: plug.postgresEntries(pool), text: plug.postgresTextSearch(pool) }; })) test(`text search: ${name}`, run);
+
+  for (const { name, run } of neuron.vectorIndexContract(async () => { await empty(); return plug.postgresVectors(pool); })) test(`vector index: ${name}`, run);
+
+  test("memories are found by meaning, kept apart by model, and reindexed in the database", async () => {
+    await empty();
+    const groups = [/billing|invoice/i, /python|code/i, /coffee|espresso/i];
+    const embedder = model => ({ model, embed: async list => list.map(text => groups.map(group => group.test(text) ? 1 : 0.01)) });
+    const deps = { entries: plug.postgresEntries(pool), text: plug.postgresTextSearch(pool), embedder: embedder("m1"), vectors: plug.postgresVectors(pool) };
+    await neuron.remember(deps, { scope: "s", text: "Ada leads the billing team." });
+    const coffee = await neuron.remember(deps, { scope: "s", text: "Ada drinks espresso." });
+    await neuron.remember(deps, { scope: "other", text: "Bo sends invoices." });
+    assert.deepEqual((await neuron.recall({ entries: deps.entries, embedder: deps.embedder, vectors: deps.vectors }, { scope: "s", query: "invoices", limit: 1 })).map(entry => entry.text), ["Ada leads the billing team."]);
+    assert.deepEqual((await neuron.recall(deps, { scope: "s", query: "who makes coffee?", limit: 1 })).map(entry => entry.text), ["Ada drinks espresso."]);
+    // Another model's vectors are not searched until reindex makes them, and a forgotten memory's vector goes with it.
+    const next = { ...deps, embedder: embedder("m2") };
+    assert.equal((await neuron.audit(next, { scope: "s" })).missing.length, 2);
+    assert.equal(await neuron.reindex(next, { scope: "s" }), 2);
+    await neuron.forget(next, { scope: "s", id: coffee.id });
+    assert.deepEqual(await neuron.audit(next, { scope: "s" }), { entries: 1, missing: [], leftover: [] });
+    assert.equal((await pool.query("select count(*)::int as n from neuron_vectors where scope = 's'")).rows[0].n, 1);
+    // A vector of zeros matches nothing, and one of another size is not compared.
+    await deps.vectors.upsert("z", "zero", [0, 0, 0], "m1");
+    await deps.vectors.upsert("z", "wide", [1, 0, 0, 0], "m1");
+    assert.deepEqual(await deps.vectors.search("z", [1, 0, 0], "m1", 5), [{ id: "zero", score: 0 }]);
+  });
 
   test("the stores keep only as many earlier texts as asked", async () => {
     await empty();

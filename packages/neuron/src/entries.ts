@@ -378,23 +378,34 @@ export async function audit(deps: EntryDeps, { scope }: { scope: string }): Prom
 }
 
 /**
- * Makes every entry's vector again, after the embedding model changed, an embedder was added or an audit found something,
- * and removes vectors whose entry is gone. It reads the scope a page at a time. Answers how many vectors it made.
+ * Makes the vectors a scope lacks: for entries that have none, or one made by another model. That covers a changed embedding
+ * model, an embedder that was added, and what an audit found. It also removes vectors whose entry is gone. It reads the
+ * scope a page at a time, and what it has made stays made: after a failure, call it again and it goes on where it stopped.
+ * `all` makes every vector again, whatever is there. `onProgress` is told after each page. Answers how many vectors it made.
  */
-export async function reindex(deps: EntryDeps, { scope }: { scope: string }): Promise<number> {
+export async function reindex(deps: EntryDeps, { scope, all = false, onProgress }: { scope: string; all?: boolean; onProgress?: (progress: { seen: number; made: number }) => void }): Promise<number> {
   checkScope(scope);
   const by = meaning(deps);
   check(by !== undefined, "reindex needs an embedder and a vector index");
   return observed(deps, "reindex", scope, async () => {
-    let made = 0;
-    for await (const batch of pages(options => deps.entries.scan(scope, options), 50)) {
-      const vectors = await embed(by.embedder, batch.map(entry => embedded(entry.text, entry.about)), "entry");
-      // An entry forgotten since the page was read gets no vector back.
-      await Promise.all(batch.map(async (entry, n) => { if (await deps.entries.get(scope, entry.id)) await by.vectors.upsert(scope, entry.id, vectors[n]!, by.embedder.model); }));
-      made += batch.length;
-    }
+    // The vectors first: those without an entry go, and those of the current model need no making again.
+    const current = new Set<string>();
     for await (const batch of pages(options => by.vectors.ids(scope, options), 500)) {
-      for (const { id } of batch) if (!(await deps.entries.get(scope, id))) await by.vectors.remove(scope, id);
+      for (const { id, model } of batch) {
+        if (!(await deps.entries.get(scope, id))) await by.vectors.remove(scope, id);
+        else if (model === by.embedder.model && !all) current.add(id);
+      }
+    }
+    let seen = 0, made = 0;
+    for await (const batch of pages(options => deps.entries.scan(scope, options), 50)) {
+      const lacking = batch.filter(entry => !current.has(entry.id));
+      if (lacking.length) {
+        const vectors = await embed(by.embedder, lacking.map(entry => embedded(entry.text, entry.about)), "entry");
+        // An entry forgotten since the page was read gets no vector back.
+        await Promise.all(lacking.map(async (entry, n) => { if (await deps.entries.get(scope, entry.id)) await by.vectors.upsert(scope, entry.id, vectors[n]!, by.embedder.model); }));
+      }
+      seen += batch.length; made += lacking.length;
+      try { onProgress?.({ seen, made }); } catch { /* a failing listener stops nothing */ }
     }
     return made;
   }, made => ({ made }));

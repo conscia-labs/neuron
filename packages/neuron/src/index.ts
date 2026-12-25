@@ -10,6 +10,7 @@ export { ENTRY_LIMITS, audit, entryHistory, fitAbout, fitOrigin, forget, forgetA
 export { CAPTURE_LIMITS, applyCapture, capture, prepareCapture, type Captured, type Keeper, type Operation, type PreparedCapture } from "./capture";
 export { memoryEntries, memoryTextSearch, memoryVectors } from "./memory-entries";
 export { exportScope, type Exported } from "./export";
+export { httpEmbedder } from "./embedder";
 
 // One ready-made way of keeping a memory: a written summary the model rewrites whole.
 export { SUMMARY_LIMITS, fitThread, fitTurns, person, personFromMemories, project, projectFromMemories, type Context, type MemoriesLearn, type SummaryLearn, type SummaryOptions, type SummaryRevise, type Thread, type Turn } from "./summary";

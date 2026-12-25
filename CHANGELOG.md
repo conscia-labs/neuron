@@ -5,6 +5,13 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- `httpEmbedder`: a ready-made embedder for any endpoint in the OpenAI embeddings format.
+- `postgresVectors` in `neuron-postgres`: search by meaning on pgvector. Needs
+  `migrations/003_vectors.sql`, which is only for projects that use it.
+- **Changed:** `reindex` makes only the vectors a scope lacks, so it can be called again
+  after a failure and goes on where it stopped. `all` makes every vector again, and
+  `onProgress` reports after each page.
+- A reranker recipe with what it gains on the recall cases, in `docs/reranker.md`.
 - `exportScope` answers everything stored for a scope: the written memory and each
   separate memory, with their earlier texts, origins and dates.
 - `reviser`: a ready-made keeper for a request in words, so "forget that I worked on

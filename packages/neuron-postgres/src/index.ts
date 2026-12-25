@@ -1,4 +1,4 @@
-import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, Version } from "neuron";
+import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, VectorIndex, Version } from "neuron";
 
 /** What these stores need of a database client. A `Pool` of the `pg` package fits as it is. */
 export interface Queryable { query(text: string, values?: unknown[]): Promise<{ rows: any[] }> }
@@ -172,6 +172,32 @@ export function postgresTextSearch(pool: Queryable, { language = "simple" }: { l
         select id, ts_rank(search, words::tsquery) as score from neuron_entries, wanted
         where scope = $1 and words is not null and search @@ words::tsquery order by score desc limit $4`, [scope, query, language, limit]);
       return rows.map(row => ({ id: row.id as string, score: Number(row.score) }));
+    },
+  };
+}
+
+/**
+ * Search by meaning over `neuron_vectors`, with pgvector. It compares every vector of the scope that the model made, by
+ * cosine distance: exact, and fast for the thousands of memories a scope holds. Needs `migrations/003_vectors.sql`.
+ */
+export function postgresVectors(pool: Pool): VectorIndex {
+  const written = (vector: number[]) => `[${vector.join(",")}]`;
+  return {
+    async upsert(scope, id, vector, model) {
+      await pool.query("insert into neuron_vectors (scope, id, model, embedding) values ($1, $2, $3, $4::vector) on conflict (scope, id) do update set model = excluded.model, embedding = excluded.embedding", [scope, id, model, written(vector)]);
+    },
+    async remove(scope, id) { await pool.query("delete from neuron_vectors where scope = $1 and id = $2", [scope, id]); },
+    async clear(scope) { await pool.query("delete from neuron_vectors where scope = $1", [scope]); },
+    async ids(scope, { after, limit }) {
+      const { rows } = await pool.query(`select id, model from neuron_vectors where scope = $1 and ($2::text is null or id > $2 collate "C") order by id collate "C" limit $3`, [scope, after ?? null, limit]);
+      return rows.map(row => ({ id: row.id as string, model: row.model as string }));
+    },
+    async search(scope, vector, model, limit) {
+      // Only vectors of the same size can be compared, and a model's vectors may have been made at another size before.
+      const { rows } = await pool.query(`select id, 1 - (embedding <=> $2::vector) as score from neuron_vectors
+        where scope = $1 and model = $3 and vector_dims(embedding) = $4 order by embedding <=> $2::vector limit $5`, [scope, written(vector), model, vector.length, limit]);
+      // A vector of zeros has no direction: it matches nothing.
+      return rows.map(row => ({ id: row.id as string, score: Number(row.score) || 0 }));
     },
   };
 }

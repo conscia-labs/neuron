@@ -350,7 +350,11 @@ Separate packages, so the core keeps no dependency:
   and for small apps. Built.
 - **`neuron-postgres`**: the summary store, the entry store and text search on
   PostgreSQL's full-text search. Built. It takes any client shaped like a `pg` pool and
-  ships its tables as a migration file. A vector index on pgvector is not built yet.
+  ships its tables as migration files. Search by meaning is on pgvector, with a migration
+  of its own for projects that use it.
+- **`httpEmbedder`**, in the core: an embedder for any endpoint in the OpenAI embeddings
+  format. It uses the platform's `fetch`, so the core still has no dependency.
+- **A reranker** is a [recipe](reranker.md), not a package.
 - **`neuron-sqlite`**: the summary store, the entry store and text search on FTS5, for
   desktop apps and command-line tools. Built. It takes a `node:sqlite` or `better-sqlite3`
   database.

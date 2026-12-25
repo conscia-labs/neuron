@@ -17,7 +17,8 @@ export const callModel = async ({ system, prompt, maxOutputTokens, signal }) => 
   return { text: answer.text, truncated: answer.stoppedAtLimit };
 };
 export const judge = callModel;      // optional: judges the summary rubrics
-// export const embedder = ...       // optional: recall is also scored by meaning
+// optional: recall is also scored by meaning, on the embedding model you will use
+// export const embedder = httpEmbedder({ url, model, headers });
 // export const reranker = ...       // optional: and reranked
 // export const floors = { vectors: 0.1 }; // optional: lowest scores, as you would give recall
 // export const product = "Aide";    // optional: the name the prompts use

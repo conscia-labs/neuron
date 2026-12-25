@@ -1,16 +1,17 @@
 # neuron-postgres
 
-neuron's stores and text search on PostgreSQL 13 or later.
+neuron's stores, text search and search by meaning on PostgreSQL 13 or later.
 
 ```ts
 import { Pool } from "pg";
-import { postgresEntries, postgresStore, postgresTextSearch } from "neuron-postgres";
+import { postgresEntries, postgresStore, postgresTextSearch, postgresVectors } from "neuron-postgres";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const deps = {
   store: postgresStore(pool),         // the written memory, with its history
   entries: postgresEntries(pool),     // separate memories
   text: postgresTextSearch(pool),     // recall by words
+  vectors: postgresVectors(pool),     // recall by meaning, with an embedder; optional
   callModel,
 };
 ```
@@ -18,6 +19,11 @@ const deps = {
 - **Tables.** Run the files in [`migrations`](migrations) in the order of their numbers,
   each once, with the migration tool your project already has. All tables start with `neuron_`. To keep them
   in a schema of their own, set `search_path` on the pool.
+- **Search by meaning.** `postgresVectors` needs the pgvector extension and
+  `migrations/003_vectors.sql`; leave that file out when you do not use it. It compares
+  every vector of one scope, which is exact, and fast for the thousands of memories a
+  scope holds. The column has no fixed size, so there is no approximate index: add one
+  of your own, on a fixed size, if single scopes grow to hundreds of thousands.
 - **Client.** Any object with `query` and `connect`, as a `pg` pool has. This package has
   no dependency on `pg`.
 - **Language.** Entries are indexed with the `simple` text search configuration, which

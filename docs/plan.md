@@ -6,7 +6,7 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 141 tests: 80 on the in-memory plugs, 27 each on PostgreSQL and SQLite, and
+Built, with 147 tests: 82 on the in-memory plugs, 31 on PostgreSQL, 27 on SQLite, and
 7 on the evaluation runner:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
@@ -27,6 +27,7 @@ Not yet true of it:
 - Its prompts and recall have passed only a first, small evaluation: three models and
   one embedder.
 - It cannot be installed: it is not published to a registry.
+- Recall has only been measured over twelve memories.
 
 ## What "fully functional and trustworthy" means
 
@@ -185,11 +186,17 @@ right from wrong among the hits is a reranker's work (phase 5).
 
 | Work | Size | Done when |
 | --- | --- | --- |
-| An embedder for endpoints in the OpenAI embeddings format | S | It passes a contract suite against a recorded endpoint |
-| The vector index on pgvector, in `neuron-postgres` | M | The vector contract passes on real Postgres |
-| A reranker example for one common endpoint, as a recipe and not a dependency | S | The recall cases show what it gains |
-| `reindex` that resumes after a failure and reports progress | S | A model change on a large scope can be interrupted and continued |
-| The recall cases run on the embedding model each project uses | S | A project sees its own numbers before turning embeddings on |
+| An embedder for endpoints in the OpenAI embeddings format | Done | It passes a contract suite against a recorded endpoint |
+| The vector index on pgvector, in `neuron-postgres` | Done | The vector contract passes on real Postgres |
+| A reranker example for one common endpoint, as a recipe and not a dependency | Done: [the recipe](reranker.md) | The recall cases show what it gains |
+| `reindex` that resumes after a failure and reports progress | Done | A model change on a large scope can be interrupted and continued |
+| The recall cases run on the embedding model each project uses | Done | A project sees its own numbers before turning embeddings on |
+
+**Status, 2026-12-25.** Every row is built. The embedder was run against a real
+embeddings endpoint and gave the same recall as the baseline. The pgvector index passes
+the vector contract on a real database. The reranker from a model call was measured; the
+one for a rerank endpoint is written from the common shape of such endpoints and has not
+been run against one.
 
 ## Phase 6: growth
 
