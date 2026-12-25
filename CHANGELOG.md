@@ -5,6 +5,10 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- Recall that merges words and meaning no longer lets weak word matches push out the
+  best match by meaning: a word match under half of the best is dropped in a merge, and
+  a memory one search did not list ranks right after that search's last. The in-memory
+  word search weighs rare words above common ones. Found with a real embedder.
 - The portrait prompt no longer notes a task the person asked for once. Found by the
   first evaluation run on real models; the report is in `packages/neuron-eval/reports`.
 - New package `neuron-eval`: capture, summary, safety and recall cases, a runner that

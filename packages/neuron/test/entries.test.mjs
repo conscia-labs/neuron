@@ -359,3 +359,14 @@ test("the summary is rebuilt from the memories and is the text a thread reads", 
   await forgetAll(deps, { scope }); await clear(deps, { scope });
   assert.equal(section(await read(deps, { scope }), shape), undefined);
 });
+
+test("merged with meaning, a memory that only shares common words with the question does not push out the best match", async () => {
+  const entries = memoryEntries(), deps = { entries, text: memoryTextSearch(entries), embedder: embedder(), vectors: memoryVectors() };
+  for (const text of ["Ada drinks espresso.", "The team is in the north office.", "The plan is in the wiki.", "The rota is in the calendar.", "The budget is in the sheet.", "Ada reads her mail in the evening."]) await remember(deps, { scope, text });
+  // No word of the question is in the espresso memory; every other memory holds "the" or "in".
+  const query = "what coffee should I pour her in the morning?";
+  assert.equal(texts(await recall({ entries, embedder: deps.embedder, vectors: deps.vectors }, { scope, query, limit: 2 }))[0], "Ada drinks espresso.");
+  assert.ok(texts(await recall(deps, { scope, query, limit: 2 })).includes("Ada drinks espresso."));
+  // Words alone still answer with the weak matches: better than nothing.
+  assert.equal((await recall({ entries, text: deps.text }, { scope, query, limit: 6 })).length, 5);
+});

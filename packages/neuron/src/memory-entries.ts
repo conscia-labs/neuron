@@ -69,15 +69,16 @@ export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: nu
 
 const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
 
-/** Word search over an entry store, in the process: an entry scores by how many of the query's words its text and subjects hold. */
+/**
+ * Word search over an entry store, in the process: an entry scores by the query's words that its text and subjects hold,
+ * and a word counts for more the fewer entries of the scope hold it, so "espresso" outweighs "the".
+ */
 export function memoryTextSearch(entries: EntryStore): TextSearch {
   return {
     async search(scope, query, limit) {
-      const wanted = [...words(query)];
-      const hits: Hit[] = (await entries.list(scope, { limit: 1_000 })).map(entry => {
-        const held = words(`${entry.about.join(" ")} ${entry.text}`);
-        return { id: entry.id, score: wanted.filter(word => held.has(word)).length };
-      });
+      const all = (await entries.list(scope, { limit: 1_000 })).map(entry => ({ id: entry.id, held: words(`${entry.about.join(" ")} ${entry.text}`) }));
+      const weights = [...words(query)].map(word => { const holding = all.filter(entry => entry.held.has(word)).length; return { word, weight: holding ? Math.log(1 + all.length / holding) : 0 }; });
+      const hits: Hit[] = all.map(({ id, held }) => ({ id, score: weights.reduce((sum, { word, weight }) => sum + (held.has(word) ? weight : 0), 0) }));
       return hits.filter(hit => hit.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
     },
   };

@@ -21,8 +21,8 @@ Built, with 129 tests: 70 on the in-memory plugs, 26 each on PostgreSQL and SQLi
 
 Not yet true of it:
 
-- It has never called a real embedder. Its prompts have passed a first, small evaluation
-  on three models.
+- Its prompts and recall have passed only a first, small evaluation: three models and
+  one embedder.
 - It cannot be installed: it is not published to a registry.
 
 ## What "fully functional and trustworthy" means
@@ -140,7 +140,13 @@ command, a report, and a comparison with a baseline. The first run is done, on t
 models with five runs per case: every capture, summary and safety case passed on all
 three. It led to one change to the portrait prompt and to four fixes in the evaluation.
 The [report](../packages/neuron-eval/reports/2026-12-25.md) says what the run does not
-show. Recall by meaning and with a reranker waits for an embedder (phase 5).
+show. Recall with a reranker has not run.
+
+Recall was also run with a real embedder. By meaning it brought back everything the
+eight questions expect. Merged with words it first brought back 88%: on one question the
+merge put the best answer last, because the word search listed nearly every memory for
+words like "the" and "in". That is fixed, and merged recall now also brings back
+everything on this set. The set is small: twelve memories, five answers.
 
 Recall on words alone, measured with the in-memory search, brings back 63% of what the
 eight questions expect. The questions that use other words than the memory, and the two
@@ -160,7 +166,7 @@ What a memory knows about itself, and the ways to change it.
 | Managing subjects: list, rename, merge | W13 | S | Two spellings of one project become one, in every memory that used either |
 | Recall across scopes in one call, each scope checked as today | | M | A thread in a workspace gets the person's and the workspace's memories, ranked together |
 | Recall filters: by subject inside the search plugs, by date, and newer first on ties | W10 | M | A narrow subject answers everything it has |
-| A lowest score for recall, per search kind, and a reranker cut-off | W9 | S | Recall answers nothing when nothing fits; the recall cases set the default |
+| A lowest score for recall, per search kind, and a reranker cut-off | W9 | S | Recall answers nothing when nothing fits; the recall cases set the default; merged recall is no worse than recall by meaning on the recall set |
 | Export of everything stored for a scope | | S | A project can hand a person their data in one call |
 
 ## Phase 5: embeddings for real

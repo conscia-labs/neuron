@@ -71,6 +71,9 @@ export type EntryDeps = { entries: EntryStore; text?: TextSearch; embedder?: Emb
 /** The entries layer's limits, in characters unless said otherwise. */
 export const ENTRY_LIMITS = { text: 2_000, subjects: 8, subject: 100, query: 1_000, recall: 8, recallMax: 50, list: 1_000, history: 100 } as const;
 
+/** In a merge with meaning, a word match scoring under this share of the best word match is dropped. */
+const WEAK_WORDS = 0.5;
+
 const checkText = (text: string) => check(storable(text, ENTRY_LIMITS.text), `an entry is 1 to ${ENTRY_LIMITS.text} characters`);
 export const checkId = (id: string) => check(storable(id, 200), "an entry ID is 1 to 200 characters");
 const checkSubject = (subject: string) => check(storable(subject, ENTRY_LIMITS.subject), `a subject is 1 to ${ENTRY_LIMITS.subject} characters`);
@@ -218,12 +221,17 @@ async function search(deps: EntryDeps, by: ReturnType<typeof meaning>, { scope, 
   if (!deps.text && !by) return deps.entries.list(scope, about === undefined ? { limit } : { limit, about });
   // More than asked for, so merging and reranking have something to choose from.
   const pool = Math.min(limit * 4, 100);
+  const ranked = (hits: Hit[]) => [...hits].sort((a, b) => b.score - a.score).slice(0, pool).map(hit => ({ id: hit.id, score: hit.score }));
   const lists: Hit[][] = [];
-  if (deps.text) lists.push(await deps.text.search(scope, query, pool));
-  if (by) lists.push(await by.vectors.search(scope, (await embed(by.embedder, [query], "query"))[0]!, by.embedder.model, pool));
-  // Reciprocal rank fusion: the two searches score on different scales, so only the order of each counts.
+  if (deps.text) lists.push(ranked(await deps.text.search(scope, query, pool)));
+  if (by) lists.push(ranked(await by.vectors.search(scope, (await embed(by.embedder, [query], "query"))[0]!, by.embedder.model, pool)));
+  // When words are merged with meaning, a word match far weaker than the best one is noise: a memory that only shares "the"
+  // with the question. Alone, such a match is still better than no answer, so it is only dropped here.
+  if (deps.text && by && lists[0]![0] && lists[0]![0].score > 0) lists[0] = lists[0]!.filter(hit => hit.score >= lists[0]![0]!.score * WEAK_WORDS);
+  // Reciprocal rank fusion: the two searches score on different scales, so only the order of each counts. A memory that one
+  // search did not list counts as coming right after that search's last, so being in both lists is not worth more than being first in one.
   const merged = new Map<string, number>();
-  for (const list of lists) [...list].sort((a, b) => b.score - a.score).slice(0, pool).forEach((hit, rank) => merged.set(hit.id, (merged.get(hit.id) ?? 0) + 1 / (60 + rank)));
+  for (const id of new Set(lists.flat().map(hit => hit.id))) merged.set(id, lists.reduce((sum, list) => { const rank = list.findIndex(hit => hit.id === id); return sum + 1 / (60 + (rank < 0 ? list.length : rank)); }, 0));
   const ids = [...merged].sort((a, b) => b[1] - a[1]).slice(0, pool).map(([id]) => id);
   // shortcut: a subject is filtered after the search, so a narrow subject can answer fewer than `limit`. Push it into the search plugs if that shows.
   let found = (await Promise.all(ids.map(id => deps.entries.get(scope, id)))).filter(entry => entry !== null)
