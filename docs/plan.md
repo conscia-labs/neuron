@@ -6,8 +6,8 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 154 tests: 87 on the in-memory plugs, 32 on PostgreSQL, 28 on SQLite, and
-7 on the evaluation runner:
+Built, with 168 tests: 87 on the in-memory plugs, 32 on PostgreSQL, 28 on SQLite, 7 on
+the evaluation runner and 14 that run the examples and guides:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
 - Separate memories: remember, update, forget, history, subjects, and recall by words,
@@ -217,12 +217,18 @@ the project does.
 
 | Work | Size | Done when |
 | --- | --- | --- |
-| An API reference generated from the source | S | Every exported name is documented |
-| Guides: write your own shape, your own keeper, your own store; wire tools into an agent | M | A developer builds a working memory from the guide alone |
-| Two runnable examples: a command-line chat on SQLite, an API on Postgres | M | Both run in CI |
-| Builds for both CommonJS and ES modules | S | Both import styles are tested |
-| A written threat model: what neuron defends against, what the project must do itself | S | It is in the repository and matches the tests |
+| An API reference generated from the source | Done: [the reference](api.md), checked in CI | Every exported name is documented |
+| Guides: write your own shape, your own keeper, your own store; wire tools into an agent | Done: [the guides](guides.md) | A developer builds a working memory from the guide alone |
+| Two runnable examples: a command-line chat on SQLite, an API on Postgres | Done | Both run in CI |
+| Builds for both CommonJS and ES modules | Done, with one build that both import by name | Both import styles are tested |
+| A written threat model: what neuron defends against, what the project must do itself | Done: [the threat model](threat-model.md) | It is in the repository and matches the tests |
 | 1.0: the store interfaces are frozen | | Every promise in the table at the top has its proof |
+
+**Status, 2026-12-26.** Every row is built except 1.0. The examples and guides run in CI
+with a scripted model; none was run against a real model as a whole program. 1.0 is not
+declared: the last promise in the table at the top needs a published package and at
+least one project that has upgraded it, and no project has used neuron from a registry
+yet.
 
 ## Phase 8: links between memories, only if measured
 

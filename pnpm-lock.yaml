@@ -12,6 +12,21 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  examples:
+    dependencies:
+      '@conscia-labs/neuron':
+        specifier: workspace:^
+        version: link:../packages/neuron
+      '@conscia-labs/neuron-postgres':
+        specifier: workspace:^
+        version: link:../packages/neuron-postgres
+      '@conscia-labs/neuron-sqlite':
+        specifier: workspace:^
+        version: link:../packages/neuron-sqlite
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.1
+
   packages/neuron: {}
 
   packages/neuron-eval:

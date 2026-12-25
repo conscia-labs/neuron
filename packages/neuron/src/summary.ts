@@ -15,7 +15,9 @@ export type Thread = { title?: string; workspace?: string; mode?: string; tools?
 /** Who the summary is about and when the pass runs. neuron has no clock: the project gives the date. */
 export type Context = { name: string | null; today: Date; thread?: Thread };
 
+/** What a ready-made summary or keeper learns from: a thread's latest turns. */
 export type SummaryLearn = { turns: Turn[]; context: Context };
+/** A change the person asks for in their own words. */
 export type SummaryRevise = { request: string; context: Context };
 /** The separate memories a summary is made from, as `listEntries` answers them. */
 export type MemoriesLearn = { memories: { text: string; about?: string[]; updatedAt?: string; confirmed?: number }[]; context: Context };

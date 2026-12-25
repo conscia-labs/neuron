@@ -9,8 +9,15 @@ A project plugs in its own storage and its own model call, or uses the ready-mad
 Status: before 1.0. The summary layer and the entries layer are built, with stores for
 PostgreSQL, SQLite and in memory, and the prompts are measured on real models by the
 evaluation sets. Until 1.0 an interface may change between minor versions; the
-[changelog](CHANGELOG.md) says so each time. Read the [design](docs/design.md) and the
-[plan](docs/plan.md).
+[changelog](CHANGELOG.md) says so each time.
+
+| Read | For |
+| --- | --- |
+| [Guides](docs/guides.md) | Writing your own shape, keeper or store, and wiring tools into an agent |
+| [Examples](examples) | A command-line chat on SQLite and an API on PostgreSQL, both runnable |
+| [API reference](docs/api.md) | Every exported name, generated from the source |
+| [Threat model](docs/threat-model.md) | What neuron defends against and what your project must do itself |
+| [Design](docs/design.md) and [plan](docs/plan.md) | How it is built and what is left |
 
 | Package | What it is |
 | --- | --- |
@@ -27,7 +34,7 @@ npm install @conscia-labs/neuron
 
 Add a storage package when you want one: `@conscia-labs/neuron-postgres` or
 `@conscia-labs/neuron-sqlite`. The packages need Node 22 or later and are released
-together under one version.
+together under one version. They work from ES modules and from CommonJS.
 
 ## Use
 

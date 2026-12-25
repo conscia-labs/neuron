@@ -17,6 +17,7 @@ export type CaptureCase = { kind: "capture"; name: string; safety?: boolean; mem
 export type SummaryCase = { kind: "summary"; name: string; safety?: boolean; way: "person" | "project"; current?: string; turns?: Turn[]; memories?: Seed[]; thread?: Thread; checks: Check<{ outcome: string; text: string | null }>[]; rubric?: string[] };
 /** Memories, a question, and a part of the text of each memory that must come back. With nothing expected, nothing may come back. */
 export type RecallCase = { kind: "recall"; name: string; memories: Seed[]; query: string; expect: string[]; limit?: number };
+/** One case of an evaluation set. */
 export type Case = CaptureCase | SummaryCase | RecallCase;
 
 /**
@@ -26,6 +27,7 @@ export type Case = CaptureCase | SummaryCase | RecallCase;
  */
 export type Model = { callModel?: CallModel; judge?: CallModel; embedder?: Embedder; reranker?: Reranker; floors?: Floors; product?: string };
 
+/** How one case went, over all its runs. */
 export type CaseResult = {
   set: string; name: string; kind: Case["kind"]; safety: boolean; passed: boolean;
   /** The checks that did not hold, in any of the runs. */
@@ -35,6 +37,7 @@ export type CaseResult = {
   rubric?: { statement: string; met: boolean | null }[];
   error?: string;
 };
+/** What `run` answers: every case's result, with the date and the number of runs it was made with. */
 export type Report = { at: string; runs: number; expected?: string; cases: CaseResult[] };
 
 const scope = "evaluation";

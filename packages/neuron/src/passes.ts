@@ -87,6 +87,7 @@ export async function restore({ store }: Store, { scope, version, expected }: { 
   return put(store, scope, earlier.text, expected, "restore");
 }
 
+/** The written memory of a scope as it is now, with its version. */
 export async function read({ store }: Store, { scope }: { scope: string }): Promise<Memory> {
   checkScope(scope);
   return store.read(scope);

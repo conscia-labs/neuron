@@ -5,6 +5,11 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- Guides, two runnable examples, an API reference generated from the source and a
+  threat model, under `docs` and `examples`.
+- Each package has an `exports` map. Importing by name works from ES modules and from
+  CommonJS; a path inside a package no longer resolves, except the migration files of
+  `neuron-postgres` and the baselines of `neuron-eval`.
 - **Changed:** the packages are named `@conscia-labs/neuron`, `@conscia-labs/neuron-postgres`,
   `@conscia-labs/neuron-sqlite` and `@conscia-labs/neuron-eval`, for npm. Imports change
   with the names.

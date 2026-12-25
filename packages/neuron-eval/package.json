@@ -18,6 +18,14 @@
   "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./baselines/*": "./baselines/*",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "neuron-eval": "./bin/neuron-eval.mjs"
   },

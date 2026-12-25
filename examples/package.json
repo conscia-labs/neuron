@@ -1,0 +1,17 @@
+{
+  "name": "neuron-examples",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "chat": "node cli-chat/chat.mjs",
+    "api": "node api-postgres/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@conscia-labs/neuron": "workspace:^",
+    "@conscia-labs/neuron-postgres": "workspace:^",
+    "@conscia-labs/neuron-sqlite": "workspace:^",
+    "pg": "^8.13.1"
+  }
+}

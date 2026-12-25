@@ -2,6 +2,7 @@ import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronSto
 
 /** What these stores need of a database client. A `Pool` of the `pg` package fits as it is. */
 export interface Queryable { query(text: string, values?: unknown[]): Promise<{ rows: any[] }> }
+/** A client that can also hand out one connection, for the steps that must happen together. A `Pool` of the `pg` package fits as it is. */
 export interface Pool extends Queryable { connect(): Promise<Queryable & { release(): void }> }
 
 /** Runs `work` in one transaction on one connection. */
