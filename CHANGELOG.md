@@ -5,6 +5,11 @@ marked **Breaking** here.
 
 ## Unreleased
 
+## 0.1.1 (2026-12-26)
+
+- The readme on npm links to the documentation in the repository, at the tag of the
+  version. Nothing in the library changed.
+
 ## 0.1.0 (2026-12-26)
 
 The first release.

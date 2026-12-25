@@ -1,6 +1,6 @@
 {
   "name": "@conscia-labs/neuron",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A memory library for TypeScript projects: a written summary and separate memories per scope, with pluggable storage, search and models.",
   "license": "MIT",
   "repository": {
