@@ -204,6 +204,11 @@ not fit there.
   person by their role. At most 8 per entry, matched whatever their case. Everything about
   one subject can be listed, and recall can be narrowed to one. Subjects are searched with
   the text. They connect memories about the same thing without a graph of links.
+  `renameSubject` gives one another name in every memory that has it, which also merges
+  two spellings of one thing.
+- **The same text once.** `remember` answers the memory a scope already holds when the
+  text is the same, whatever its case and spacing, and stores nothing. Deciding that two
+  different texts say the same is the keeper's work, in a capture.
 - **Hit.** `{ id, score }`: what a search plug returns.
 - **Keeper.** One way of turning new material into entries, as a shape is one way of
   keeping a summary. It decides what the model is asked and how its answer becomes

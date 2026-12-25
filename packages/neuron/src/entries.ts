@@ -139,13 +139,35 @@ export async function embed(embedder: Embedder, texts: string[], kind: "entry" |
   return vectors;
 }
 
-/** Stores one memory. Its vector is made before anything is stored, so a failing embedder leaves nothing half done. */
+const folded = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** An entry of the scope that already says `text`, whatever its case and spacing. Looked for with whatever search is plugged in. */
+async function same(deps: EntryDeps, by: ReturnType<typeof meaning>, scope: string, text: string, vector: number[] | undefined): Promise<Entry | undefined> {
+  if (!deps.text && !by) {
+    // shortcut: with no search plugged in, the whole scope is read. Plug in a text search when scopes get large.
+    for await (const batch of pages(options => deps.entries.scan(scope, options), 500)) for (const entry of batch) if (folded(entry.text) === folded(text)) return entry;
+    return undefined;
+  }
+  const ids = new Set<string>();
+  if (deps.text) for (const hit of await deps.text.search(scope, text.slice(0, ENTRY_LIMITS.query).toWellFormed(), 10)) ids.add(hit.id);
+  if (by && vector) for (const hit of await by.vectors.search(scope, vector, by.embedder.model, 10)) ids.add(hit.id);
+  for (const id of ids) { const entry = await deps.entries.get(scope, id); if (entry && folded(entry.text) === folded(text)) return entry; }
+  return undefined;
+}
+
+/**
+ * Stores one memory. Its vector is made before anything is stored, so a failing embedder leaves nothing half done. When the
+ * scope already holds a memory with the same text, whatever its case and spacing, that one is answered and nothing is stored.
+ */
 export async function remember(deps: EntryDeps, { scope, text, about = [], origin }: { scope: string; text: string; about?: string[]; origin?: Origin }): Promise<Entry> {
   checkScope(scope); checkText(text);
   const subjects = checkAbout(about), from = checkOrigin(origin);
   const by = meaning(deps);
   return observed(deps, "remember", scope, async () => {
     const vector = by && (await embed(by.embedder, [embedded(text, subjects)], "entry"))[0]!;
+    // shortcut: two calls with one text at the very same time can both store it. The next capture merges them.
+    const held = await same(deps, by, scope, text, vector);
+    if (held) return held;
     const entry = await deps.entries.add(scope, { text, about: subjects, ...from });
     if (by && vector) await by.vectors.upsert(scope, entry.id, vector, by.embedder.model);
     return entry;
@@ -221,6 +243,30 @@ export async function subjects(deps: EntryDeps, { scope }: { scope: string }): P
     }
   }
   return [...counted.values()].map(({ subject, count }) => ({ subject, count })).sort((a, b) => b.count - a.count || a.subject.localeCompare(b.subject));
+}
+
+/**
+ * Gives a subject another name in every memory that has it, whatever its case. When `to` is a subject already in use, the
+ * two become one, under the spelling of `to`. Each memory it touches is changed like any other: its version goes up and
+ * what it held is kept in its history.
+ */
+export async function renameSubject(deps: EntryDeps, { scope, from, to }: { scope: string; from: string; to: string }): Promise<{ changed: number }> {
+  checkScope(scope); checkSubject(from);
+  const [name] = checkAbout([to]), old = folded(from);
+  return observed(deps, "renameSubject", scope, async () => {
+    let changed = 0;
+    for await (const batch of pages(options => deps.entries.scan(scope, options), 500)) for (const found of batch) {
+      // Once more from a fresh read when the memory changed meanwhile.
+      for (let entry: Entry | null = found, attempt = 1; entry && attempt <= 2; attempt++) {
+        if (!entry.about.some(subject => subject.toLowerCase() === old)) break;
+        const about = [...new Set(entry.about.map(subject => subject.toLowerCase() === old || subject.toLowerCase() === name!.toLowerCase() ? name! : subject))];
+        if (about.join("\0") === entry.about.join("\0")) break;
+        if (await update(deps, { scope, id: entry.id, text: entry.text, about, ...(entry.origin ? { origin: entry.origin } : {}), expected: entry.version }) !== "conflict") { changed++; break; }
+        entry = await deps.entries.get(scope, entry.id);
+      }
+    }
+    return { changed };
+  }, ({ changed }) => ({ changed }));
 }
 
 /** An entry's earlier texts, newest first. */

@@ -5,6 +5,10 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- `remember` stores a text once: when the scope already holds a memory with the same
+  text, whatever its case and spacing, it answers that one.
+- `renameSubject` gives a subject another name in every memory that has it, and merges
+  two subjects when the new name is already in use.
 - **Breaking:** an entry has `origin`, `confirmed` and `confirmedAt`, and an earlier text
   has `origin`. `EntryStore.add` and `update` take an `origin`, and `apply` takes it on
   what it writes and has a new change, `confirm`. PostgreSQL needs

@@ -6,7 +6,7 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 134 tests: 73 on the in-memory plugs, 27 each on PostgreSQL and SQLite, and
+Built, with 136 tests: 75 on the in-memory plugs, 27 each on PostgreSQL and SQLite, and
 7 on the evaluation runner:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
@@ -162,8 +162,8 @@ What a memory knows about itself, and the ways to change it.
 | Where a memory came from: an `origin` the project supplies (for example a thread reference and who wrote it: a capture, the person, an agent's tool) | | Done | A project can show why something is remembered; neuron never reads meaning into it |
 | How often a memory was confirmed and when last, updated by capture | | Done | The summary can tell a passing remark from a standing fact without "Noted once" guesswork |
 | Changing memories by a request in words: a second input for the keeper, so "forget that I worked on billing" is one pass | | M | The request pass has its own evaluation cases |
-| A check for near-duplicates in `remember`: search first, and answer the existing memory when the text is the same | W4 | S | The agent tool saving the same fact twice stores it once |
-| Managing subjects: list, rename, merge | W13 | S | Two spellings of one project become one, in every memory that used either |
+| A check for near-duplicates in `remember`: search first, and answer the existing memory when the text is the same | W4 | Done | The agent tool saving the same fact twice stores it once |
+| Managing subjects: list, rename, merge | W13 | Done | Two spellings of one project become one, in every memory that used either |
 | Recall across scopes in one call, each scope checked as today | | M | A thread in a workspace gets the person's and the workspace's memories, ranked together |
 | Recall filters: by subject inside the search plugs, by date, and newer first on ties | W10 | M | A narrow subject answers everything it has |
 | A lowest score for recall, per search kind, and a reranker cut-off | W9 | S | Recall answers nothing when nothing fits; the recall cases set the default; merged recall is no worse than recall by meaning on the recall set |

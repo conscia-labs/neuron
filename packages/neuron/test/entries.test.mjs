@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import neuron from "../dist/index.js";
 
-const { NeuronError, relearn, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
+const { NeuronError, relearn, renameSubject, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
 
 const scope = "user:1", context = { name: "Ada", today: new Date("2026-12-24T10:00:00Z") };
 const turns = [{ role: "user", text: "I lead the billing team." }, { role: "assistant", text: "Noted." }];
@@ -403,4 +403,45 @@ test("a memory says where its text came from, and a capture confirms what it mee
   // A summary made from memories is told which of them were confirmed.
   const made = personFromMemories({ product: "Aide" }).learn(null, { memories: [{ text: "Ada leads billing.", updatedAt: "2026-12-01T00:00:00Z", confirmed: 3 }, { text: "Ada drinks espresso.", confirmed: 1 }, { text: "Ada reads on trains." }], context });
   assert.match(made.prompt, /- \(2026-12-01, confirmed 3 times\) Ada leads billing\.\n- \(confirmed 1 time\) Ada drinks espresso\.\n- Ada reads on trains\./);
+});
+
+test("the same text is stored once, with or without a search plugged in", async () => {
+  for (const deps of [plain(), withText(), withMeaning()]) {
+    const first = await remember(deps, { scope, text: "Ada leads the billing team.", about: ["billing"] });
+    await remember(deps, { scope, text: "Ada drinks espresso." });
+    const again = await remember(deps, { scope, text: "  ada leads  the billing team. " });
+    assert.equal(again.id, first.id);
+    assert.deepEqual([again.text, again.version], ["Ada leads the billing team.", 1]);
+    assert.equal((await listEntries(deps, { scope })).length, 2);
+    // Another scope has its own, and a text that only resembles it is another memory.
+    assert.notEqual((await remember(deps, { scope: "user:2", text: "Ada leads the billing team." })).id, first.id);
+    assert.notEqual((await remember(deps, { scope, text: "Ada leads the billing team in Oslo." })).id, first.id);
+  }
+  const [save] = tools(plain(), { scope });
+  assert.deepEqual(await save.handler({ text: "Ada reads on trains." }), await save.handler({ text: "Ada reads on trains." }));
+});
+
+test("a subject is renamed, or merged into another, in every memory that has it", async () => {
+  const deps = withMeaning();
+  const one = await remember(deps, { scope, text: "The rewrite starts in January.", about: ["invoice-service", "Go"], origin: { by: "person" } });
+  const two = await remember(deps, { scope, text: "Mira owns it.", about: ["Invoice service", "INVOICE-SERVICE"] });
+  const other = await remember(deps, { scope, text: "Ada drinks espresso.", about: ["coffee"] });
+  await remember(deps, { scope: "user:2", text: "Theirs.", about: ["invoice-service"] });
+
+  assert.deepEqual(await renameSubject(deps, { scope, from: "Invoice-Service", to: "Invoice service" }), { changed: 2 });
+  assert.deepEqual((await deps.entries.get(scope, one.id)).about, ["Invoice service", "Go"]);
+  assert.deepEqual((await deps.entries.get(scope, two.id)).about, ["Invoice service"]);
+  assert.deepEqual(await subjects(deps, { scope }), [{ subject: "Invoice service", count: 2 }, { subject: "coffee", count: 1 }, { subject: "Go", count: 1 }]);
+  // A renamed memory is changed like any other: next version, history kept, origin kept, and embedded again under the new name.
+  const renamed = await deps.entries.get(scope, one.id);
+  assert.deepEqual([renamed.version, renamed.origin], [2, { by: "person" }]);
+  assert.deepEqual((await entryHistory(deps, { scope, id: one.id }))[0].about, ["invoice-service", "Go"]);
+  assert.ok(deps.embedder.embedded.some(({ text }) => text === "Invoice service, Go: The rewrite starts in January."));
+  // Nothing else is touched: other memories, other scopes, and a second run.
+  assert.equal((await deps.entries.get(scope, other.id)).version, 1);
+  assert.deepEqual((await listEntries(deps, { scope: "user:2" }))[0].about, ["invoice-service"]);
+  assert.deepEqual(await renameSubject(deps, { scope, from: "invoice-service", to: "Invoice service" }), { changed: 0 });
+  // Only the spelling changes.
+  assert.deepEqual(await renameSubject(deps, { scope, from: "coffee", to: "Coffee" }), { changed: 1 });
+  await assert.rejects(renameSubject(deps, { scope, from: "coffee", to: " " }), RangeError);
 });
