@@ -5,6 +5,10 @@ marked **Breaking** here.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-26)
+
+The first release.
+
 - Guides, two runnable examples, an API reference generated from the source and a
   threat model, under `docs` and `examples`.
 - **Changed:** neuron is one package, `@conscia-labs/neuron`, for npm. The plugs for
