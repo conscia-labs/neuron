@@ -1,4 +1,4 @@
-import { ENTRY_LIMITS, checkId, embed, embedded, fitAbout, fitOrigin, meaning, recall, type Change, type Entry, type EntryDeps } from "./entries";
+import { ENTRY_LIMITS, checkId, embed, embedded, fitAbout, fitOrigin, meaning, recall, type Change, type Entry, type EntryDeps, type Origin } from "./entries";
 import { check } from "./text";
 import { checkPlug, checkScope, observed, storable } from "./text";
 import { whole, type Answer, type Call, type CallModel } from "./types";
@@ -40,8 +40,11 @@ export type Captured = { outcome: "changed" | "unchanged" | "discarded" | "trunc
 /** How many memories a keeper is shown, and how many operations one capture may make. */
 export const CAPTURE_LIMITS = { shown: 200, operations: 20 } as const;
 
-/** `ref` is the project's reference to what is captured from, such as a thread's ID. It becomes the origin of what the capture writes. */
-type Capture<Input> = { scope: string; keeper: Keeper<Input>; input: Input; query?: string; ref?: string };
+/**
+ * `ref` is the project's reference to what is captured from, such as a thread's ID. With `by` it becomes the origin of what
+ * the capture writes: "capture" unless said otherwise, "person" for a request the person made in words.
+ */
+type Capture<Input> = { scope: string; keeper: Keeper<Input>; input: Input; query?: string; ref?: string; by?: Origin["by"] };
 const nothing = { added: 0, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 };
 
 /**
@@ -63,10 +66,10 @@ export async function prepareCapture<Input>(deps: EntryDeps, { scope, keeper, in
  * shown are touched, and nothing is written when the scope changed since the call was built. Applying the same capture
  * twice changes nothing the second time and answers the same.
  */
-export async function applyCapture<Input>(deps: EntryDeps, { scope, keeper, capture, epoch, revision, shown, answer, ref }: { scope: string; keeper: Keeper<Input>; capture: string; epoch: number; revision: number; shown: string[]; answer: Answer; ref?: string }): Promise<Captured> {
+export async function applyCapture<Input>(deps: EntryDeps, { scope, keeper, capture, epoch, revision, shown, answer, ref, by: writer = "capture" }: { scope: string; keeper: Keeper<Input>; capture: string; epoch: number; revision: number; shown: string[]; answer: Answer; ref?: string; by?: Origin["by"] }): Promise<Captured> {
   checkScope(scope); checkId(capture);
-  const origin = fitOrigin(ref === undefined ? { by: "capture" } : { by: "capture", ref });
-  check(origin !== undefined, `a capture's reference is 1 to ${ENTRY_LIMITS.ref} characters`);
+  const origin = fitOrigin(ref === undefined ? { by: writer } : { by: writer, ref });
+  check(origin !== undefined, `a capture is by "capture", "person" or "agent", with a reference of 1 to ${ENTRY_LIMITS.ref} characters`);
   const by = meaning(deps);
   return observed(deps, "capture", scope, async (): Promise<Captured> => {
     if ((await deps.entries.state(scope)).epoch !== epoch) return { ...nothing, outcome: "stale" };
@@ -116,7 +119,7 @@ export async function capture<Input>(deps: EntryDeps & { callModel: CallModel },
     if (!prepared) return { ...nothing, outcome: "unchanged" };
     const { capture: id, epoch, revision, shown, ...call } = prepared;
     const answer = await observed(deps, "model", input.scope, () => deps.callModel(input.signal ? { ...call, signal: input.signal } : call));
-    const result = await applyCapture(deps, { scope: input.scope, keeper: input.keeper, capture: id, epoch, revision, shown, answer, ...(input.ref === undefined ? {} : { ref: input.ref }) });
+    const result = await applyCapture(deps, { scope: input.scope, keeper: input.keeper, capture: id, epoch, revision, shown, answer, ...(input.ref === undefined ? {} : { ref: input.ref }), ...(input.by === undefined ? {} : { by: input.by }) });
     if (result.outcome !== "conflict" || attempt === 2) return result;
   }
 }

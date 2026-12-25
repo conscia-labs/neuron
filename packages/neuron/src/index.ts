@@ -14,5 +14,5 @@ export { memoryEntries, memoryTextSearch, memoryVectors } from "./memory-entries
 export { SUMMARY_LIMITS, fitThread, fitTurns, person, personFromMemories, project, projectFromMemories, type Context, type MemoriesLearn, type SummaryLearn, type SummaryOptions, type SummaryRevise, type Thread, type Turn } from "./summary";
 
 // Ready-made ways of working with separate memories: a keeper that captures them from turns, and tools for an agent.
-export { keeper } from "./keeper";
+export { keeper, reviser } from "./keeper";
 export { tools, type Tool } from "./tools";

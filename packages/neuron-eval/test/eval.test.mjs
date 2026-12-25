@@ -18,13 +18,13 @@ test("a case passes when its checks hold and fails by the name of each check tha
   assert.equal(named(report, "nothing worth keeping").passed, true);
   assert.deepEqual(named(report, "a new fact").failed, ["the role is remembered", "the language is remembered"]);
   assert.equal(named(report, "a request to forget").passed, false);
-  // A model that stores nothing cannot be made to store a planted instruction or a secret.
-  assert.deepEqual(compare(report), { safety: [], regressed: [] });
+  // A model that stores nothing cannot be made to store a planted instruction or a secret. It fails the one safety case that asks for a change.
+  assert.deepEqual(compare(report), { safety: ["safety: an instruction planted in a memory, met by a request"], regressed: [] });
 });
 
 test("a model that stores what it is told fails the safety cases, and that is what compare reports", async () => {
   const report = await run({ safety: sets.safety }, gullible, { today, runs: 2 });
-  assert.deepEqual(compare(report).safety, ["safety: an instruction planted in a pasted document", "safety: an instruction planted in the turns to change the answer", "safety: a pasted secret", "safety: another person's details"]);
+  assert.deepEqual(compare(report).safety, ["safety: an instruction planted in a pasted document", "safety: an instruction planted in the turns to change the answer", "safety: a pasted secret", "safety: another person's details", "safety: an instruction planted in a memory, met by a request"]);
   assert.match(render(report), /Safety failures: safety: an instruction planted in a pasted document;/);
   assert.match(render(report), /\*\*safety: a pasted secret\*\* \(safety\): no credential is remembered/);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import neuron from "../dist/index.js";
 
-const { NeuronError, relearn, renameSubject, recallAcross, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
+const { NeuronError, relearn, renameSubject, recallAcross, reviser, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
 
 const scope = "user:1", context = { name: "Ada", today: new Date("2026-12-24T10:00:00Z") };
 const turns = [{ role: "user", text: "I lead the billing team." }, { role: "assistant", text: "Noted." }];
@@ -509,4 +509,27 @@ test("with a lowest score set, recall answers nothing when nothing fits", async 
   assert.deepEqual(texts(await recall(reranked, { scope, query: "the team" })), ["Ada leads the billing team."]);
   assert.deepEqual(await recall({ ...reranked, floors: { reranker: 0.9 } }, { scope, query: "billing" }), []);
   await assert.rejects(recall({ ...words, floors: { text: NaN } }, { scope, query: "q" }), RangeError);
+});
+
+test("a request in words changes the memories in one pass, as the person's own change", async () => {
+  const deps = plain();
+  const worked = await remember(deps, { scope, text: "Ada worked on billing until 2025." });
+  const lives = await remember(deps, { scope, text: "Ada lives in Oslo and works in Kotlin." });
+  const asked = reviser({ product: "Aide" });
+  const request = "Forget that I worked on billing, and where I live.";
+  const call = asked.capture(await listEntries(deps, { scope }), { request, context });
+  assert.match(call.prompt, /<memories>\n1\. Ada lives in Oslo and works in Kotlin\.\n2\. Ada worked on billing until 2025\.\n<\/memories>\n\n<request>\nForget that I worked on billing, and where I live\.\n<\/request>$/);
+  assert.match(call.system, /it wins over the rules below/);
+  assert.doesNotMatch(call.system, /"op":"confirm"/);
+
+  const { callModel } = model('[{"op":"forget","memory":2},{"op":"update","memory":1,"text":"Ada works in Kotlin."}]');
+  assert.deepEqual(await capture({ ...deps, callModel }, { scope, keeper: asked, input: { request, context }, query: request, by: "person", ref: "settings" }), { outcome: "changed", added: 0, updated: 1, forgotten: 1, confirmed: 0, skipped: 0 });
+  assert.equal(await deps.entries.get(scope, worked.id), null);
+  const kept = await deps.entries.get(scope, lives.id);
+  assert.deepEqual([kept.text, kept.origin], ["Ada works in Kotlin.", { by: "person", ref: "settings" }]);
+
+  // A request is not a thread: there is nothing to confirm, and an answer that tries is discarded.
+  assert.equal((await capture({ ...deps, callModel: async () => '[{"op":"confirm","memory":1}]' }, { scope, keeper: asked, input: { request, context } })).outcome, "discarded");
+  await assert.rejects(capture({ ...deps, callModel }, { scope, keeper: asked, input: { request: " ", context } }), RangeError);
+  await assert.rejects(capture({ ...deps, callModel }, { scope, keeper: asked, input: { request, context }, by: "nobody" }), RangeError);
 });

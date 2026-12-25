@@ -216,7 +216,8 @@ not fit there.
   for the reranker, in each plug's own scale, so recall can answer nothing when nothing
   fits. There is no default, since the scale differs per plug.
 - **Keeper.** One way of turning new material into entries, as a shape is one way of
-  keeping a summary. It decides what the model is asked and how its answer becomes
+  keeping a summary. Two come ready-made: `keeper` captures from a thread's turns, and
+  `reviser` carries out a request the person makes in words. It decides what the model is asked and how its answer becomes
   changes. The core holds no prompt here either.
 
 ### Plugs

@@ -5,6 +5,9 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- `reviser`: a ready-made keeper for a request in words, so "forget that I worked on
+  billing" changes every memory it concerns in one pass. A capture takes `by`, so such
+  a change has the origin `person`.
 - `recallAcross` recalls over several scopes at once, ranked together, and says which
   scope each memory is under.
 - Recall takes `since`, and with `about` a subject now answers everything it has: what

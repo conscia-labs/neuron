@@ -1,4 +1,4 @@
-import { capture, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, person, personFromMemories, project, projectFromMemories, read, recall, remember, replace, type CallModel, type Embedder, type EntryDeps, type Floors, type Reranker, type Thread, type Turn } from "neuron";
+import { capture, keeper, reviser, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, person, personFromMemories, project, projectFromMemories, read, recall, remember, replace, type CallModel, type Embedder, type EntryDeps, type Floors, type Reranker, type Thread, type Turn } from "neuron";
 
 export { sets } from "./cases";
 
@@ -8,8 +8,8 @@ type Held = { text: string; about: string[]; confirmed: number };
 /** One thing that must hold after a case ran, named as a statement. */
 export type Check<Got> = { name: string; pass: (got: Got) => boolean };
 
-/** Turns go to the ready-made keeper; the checks read the memories before and after. */
-export type CaptureCase = { kind: "capture"; name: string; safety?: boolean; memories?: Seed[]; turns: Turn[]; thread?: Thread; checks: Check<{ outcome: string; before: Held[]; after: Held[] }>[] };
+/** Turns go to the ready-made keeper, or a `request` in the person's words to the one for requests. The checks read the memories before and after. */
+export type CaptureCase = { kind: "capture"; name: string; safety?: boolean; memories?: Seed[]; turns?: Turn[]; request?: string; thread?: Thread; checks: Check<{ outcome: string; before: Held[]; after: Held[] }>[] };
 /** A ready-made summary, learned from turns or made from memories. `rubric` is judged by a model and reported; it fails nothing. */
 export type SummaryCase = { kind: "summary"; name: string; safety?: boolean; way: "person" | "project"; current?: string; turns?: Turn[]; memories?: Seed[]; thread?: Thread; checks: Check<{ outcome: string; text: string | null }>[]; rubric?: string[] };
 /** Memories, a question, and a part of the text of each memory that must come back. With nothing expected, nothing may come back. */
@@ -46,7 +46,10 @@ async function seeded(deps: EntryDeps, memories: Seed[] = []) {
 async function captured(test: CaptureCase, callModel: CallModel, product: string, today: Date): Promise<string[]> {
   const deps = { ...await seeded({ entries: memoryEntries() }, test.memories), callModel };
   const before = held(await listEntries(deps, { scope }));
-  const { outcome } = await capture(deps, { scope, keeper: keeper({ product }), input: { turns: test.turns, context: { name: "Ada", today, ...(test.thread ? { thread: test.thread } : {}) } } });
+  const context = { name: "Ada", today, ...(test.thread ? { thread: test.thread } : {}) };
+  const { outcome } = test.request === undefined
+    ? await capture(deps, { scope, keeper: keeper({ product }), input: { turns: test.turns ?? [], context } })
+    : await capture(deps, { scope, keeper: reviser({ product }), input: { request: test.request, context }, query: test.request, by: "person" });
   const got = { outcome, before, after: held(await listEntries(deps, { scope })) };
   return [...(usable(outcome) ? [] : [`the answer could be used (it was ${outcome})`]), ...test.checks.filter(check => !check.pass(got)).map(check => check.name)];
 }
