@@ -14,6 +14,12 @@ importers:
 
   packages/neuron: {}
 
+  packages/neuron-eval:
+    dependencies:
+      neuron:
+        specifier: workspace:*
+        version: link:../neuron
+
   packages/neuron-postgres:
     dependencies:
       neuron:

@@ -15,6 +15,7 @@ is published to a registry. Read the [design](docs/design.md) and the [plan](doc
 | [`neuron`](packages/neuron) | The library, with in-memory plugs and the contract suites |
 | [`neuron-postgres`](packages/neuron-postgres) | Stores and text search on PostgreSQL |
 | [`neuron-sqlite`](packages/neuron-sqlite) | Stores and text search on SQLite |
+| [`neuron-eval`](packages/neuron-eval) | Evaluation sets for the ready-made prompts and for recall, run on your own model |
 
 ## Use
 

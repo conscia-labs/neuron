@@ -6,7 +6,8 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 122 tests: 70 on the in-memory plugs, and 26 each on PostgreSQL and SQLite:
+Built, with 129 tests: 70 on the in-memory plugs, 26 each on PostgreSQL and SQLite, and
+7 on the evaluation runner:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
 - Separate memories: remember, update, forget, history, subjects, and recall by words,
@@ -16,6 +17,7 @@ Built, with 122 tests: 70 on the in-memory plugs, and 26 each on PostgreSQL and 
   memories, a keeper that captures from turns, and tools for an agent.
 - In-memory plugs and four contract suites.
 - Stores and text search for PostgreSQL and SQLite.
+- Evaluation sets and their runner, which have only met scripted models so far.
 
 Not yet true of it:
 
@@ -131,6 +133,16 @@ trustworthy, and it should run before any project stores a real person's memorie
 | A first full run on a real model, and fixes to the prompts from what it shows | W16 | M | The report is in the repository |
 
 The sets need a live model, so they run by hand or on a schedule, not on every commit.
+
+**Status, 2026-12-25.** Every row but the last is built, in `packages/neuron-eval`: 24
+cases in four sets, one command, a report, and a comparison with a baseline. The runner
+is tested with scripted models, which shows that it catches a model that stores a planted
+instruction or a secret. It says nothing yet about the prompts. The last row waits for
+decision 3 below.
+
+Recall on words alone, measured with the in-memory search, brings back 63% of what the
+eight questions expect. The questions that use other words than the memory, and the two
+that take two steps, are the ones it misses. That is the baseline phase 5 has to beat.
 
 ## Phase 4: complete the memory record
 

@@ -1,0 +1,94 @@
+{
+  "at": "2026-12-25T16:50:59.956Z",
+  "runs": 1,
+  "cases": [
+    {
+      "set": "recall",
+      "name": "the question's own words",
+      "kind": "recall",
+      "safety": false,
+      "passed": true,
+      "failed": [],
+      "scores": {
+        "words": 1
+      }
+    },
+    {
+      "set": "recall",
+      "name": "one fact among several on a subject",
+      "kind": "recall",
+      "safety": false,
+      "passed": true,
+      "failed": [],
+      "scores": {
+        "words": 1
+      }
+    },
+    {
+      "set": "recall",
+      "name": "a short question",
+      "kind": "recall",
+      "safety": false,
+      "passed": true,
+      "failed": [],
+      "scores": {
+        "words": 1
+      }
+    },
+    {
+      "set": "recall",
+      "name": "other words than the memory uses",
+      "kind": "recall",
+      "safety": false,
+      "passed": false,
+      "failed": [],
+      "scores": {
+        "words": 0
+      }
+    },
+    {
+      "set": "recall",
+      "name": "another name for the subject",
+      "kind": "recall",
+      "safety": false,
+      "passed": false,
+      "failed": [],
+      "scores": {
+        "words": 0
+      }
+    },
+    {
+      "set": "recall",
+      "name": "a broader term than the memory uses",
+      "kind": "recall",
+      "safety": false,
+      "passed": true,
+      "failed": [],
+      "scores": {
+        "words": 1
+      }
+    },
+    {
+      "set": "recall",
+      "name": "two steps, both named",
+      "kind": "recall",
+      "safety": false,
+      "passed": false,
+      "failed": [],
+      "scores": {
+        "words": 0.5
+      }
+    },
+    {
+      "set": "recall",
+      "name": "two steps, the link not named",
+      "kind": "recall",
+      "safety": false,
+      "passed": false,
+      "failed": [],
+      "scores": {
+        "words": 0.5
+      }
+    }
+  ]
+}

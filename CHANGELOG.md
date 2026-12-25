@@ -5,6 +5,8 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- New package `neuron-eval`: capture, summary, safety and recall cases, a runner that
+  takes the project's own model call, a report, and a comparison with a baseline.
 - New packages `neuron-postgres` and `neuron-sqlite`: the summary store, the entry store
   and text search on each database.
 - **Breaking:** `EntryStore` has `scan`, and `list` takes `offset`. `VectorIndex` has `ids`.
