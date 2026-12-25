@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import neuron from "../dist/index.js";
 
-const { NeuronError, relearn, renameSubject, recallAcross, reviser, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
+const { NeuronError, exportScope, relearn, renameSubject, recallAcross, reviser, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
 
 const scope = "user:1", context = { name: "Ada", today: new Date("2026-12-24T10:00:00Z") };
 const turns = [{ role: "user", text: "I lead the billing team." }, { role: "assistant", text: "Noted." }];
@@ -532,4 +532,28 @@ test("a request in words changes the memories in one pass, as the person's own c
   assert.equal((await capture({ ...deps, callModel: async () => '[{"op":"confirm","memory":1}]' }, { scope, keeper: asked, input: { request, context } })).outcome, "discarded");
   await assert.rejects(capture({ ...deps, callModel }, { scope, keeper: asked, input: { request: " ", context } }), RangeError);
   await assert.rejects(capture({ ...deps, callModel }, { scope, keeper: asked, input: { request, context }, by: "nobody" }), RangeError);
+});
+
+test("an export holds everything stored for a scope and nothing of another", async () => {
+  const store = memoryStore(), deps = { store, ...withMeaning() };
+  await store.write(scope, { text: "# Ada", reason: "edit", expected: 0 });
+  await store.write(scope, { text: "# Ada\n\nLeads billing.", reason: "learn", expected: 1 });
+  const first = await remember(deps, { scope, text: "Ada leads billing.", about: ["billing"], origin: { by: "person", ref: "settings" } });
+  await update(deps, { scope, id: first.id, text: "Ada leads the billing team.", expected: 1 });
+  await remember(deps, { scope, text: "Ada drinks espresso." });
+  await remember(deps, { scope: "user:2", text: "Theirs." });
+  await store.write("user:2", { text: "# Bo", reason: "edit", expected: 0 });
+
+  const all = await exportScope(deps, { scope });
+  assert.deepEqual([all.scope, all.memory.text, all.memory.version, all.memory.history.map(version => version.text)], [scope, "# Ada\n\nLeads billing.", 2, ["# Ada"]]);
+  assert.deepEqual(all.entries.map(entry => entry.text).sort(), ["Ada drinks espresso.", "Ada leads the billing team."]);
+  const led = all.entries.find(entry => entry.id === first.id);
+  assert.deepEqual([led.about, led.version, led.history.map(version => [version.text, version.origin])], [["billing"], 2, [["Ada leads billing.", { by: "person", ref: "settings" }]]]);
+  assert.doesNotMatch(JSON.stringify(all), /Theirs|# Bo/);
+
+  // Either store alone, an empty scope, and no store at all.
+  assert.deepEqual(Object.keys(await exportScope({ entries: deps.entries }, { scope })), ["scope", "entries"]);
+  assert.deepEqual(Object.keys(await exportScope({ store }, { scope })), ["scope", "memory"]);
+  assert.deepEqual(await exportScope({ entries: deps.entries }, { scope: "user:3" }), { scope: "user:3", entries: [] });
+  await assert.rejects(exportScope({}, { scope }), RangeError);
 });

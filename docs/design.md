@@ -209,6 +209,8 @@ not fit there.
 - **The same text once.** `remember` answers the memory a scope already holds when the
   text is the same, whatever its case and spacing, and stores nothing. Deciding that two
   different texts say the same is the keeper's work, in a capture.
+- **Export.** `exportScope` answers everything stored for a scope, with the earlier texts,
+  so a project can hand a person their data in one call.
 - **Hit.** `{ id, score }`: what a search plug returns.
 - **Recall.** Over one scope, or over several ranked together (`recallAcross`), with
   `about` and `since` as filters. A subject answers everything it has: what the search did

@@ -225,7 +225,7 @@ export async function listEntries(deps: EntryDeps, { scope, about, limit = 100, 
 }
 
 /** Every page of a scan, one after the other. */
-async function* pages<T extends { id: string }>(page: (options: { after?: string; limit: number }) => Promise<T[]>, limit: number): AsyncGenerator<T[]> {
+export async function* pages<T extends { id: string }>(page: (options: { after?: string; limit: number }) => Promise<T[]>, limit: number): AsyncGenerator<T[]> {
   for (let after: string | undefined; ;) {
     const batch = await page(after === undefined ? { limit } : { after, limit });
     checkPlug(batch.length <= limit && batch.every(item => after === undefined || item.id > after), "a scan answers at most `limit` items after the ID given");

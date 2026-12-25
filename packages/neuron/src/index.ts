@@ -9,6 +9,7 @@ export { entryStoreContract, storeContract, textSearchContract, vectorIndexContr
 export { ENTRY_LIMITS, audit, entryHistory, fitAbout, fitOrigin, forget, forgetAll, listEntries, recall, recallAcross, reindex, remember, renameSubject, subjects, update, type Change, type Embedder, type Entry, type EntryDeps, type EntryStore, type EntryVersion, type Floors, type Hit, type Origin, type Reranker, type TextSearch, type VectorIndex } from "./entries";
 export { CAPTURE_LIMITS, applyCapture, capture, prepareCapture, type Captured, type Keeper, type Operation, type PreparedCapture } from "./capture";
 export { memoryEntries, memoryTextSearch, memoryVectors } from "./memory-entries";
+export { exportScope, type Exported } from "./export";
 
 // One ready-made way of keeping a memory: a written summary the model rewrites whole.
 export { SUMMARY_LIMITS, fitThread, fitTurns, person, personFromMemories, project, projectFromMemories, type Context, type MemoriesLearn, type SummaryLearn, type SummaryOptions, type SummaryRevise, type Thread, type Turn } from "./summary";

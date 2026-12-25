@@ -5,6 +5,8 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- `exportScope` answers everything stored for a scope: the written memory and each
+  separate memory, with their earlier texts, origins and dates.
 - `reviser`: a ready-made keeper for a request in words, so "forget that I worked on
   billing" changes every memory it concerns in one pass. A capture takes `by`, so such
   a change has the origin `person`.
