@@ -7,12 +7,13 @@ marked **Breaking** here.
 
 - Guides, two runnable examples, an API reference generated from the source and a
   threat model, under `docs` and `examples`.
-- Each package has an `exports` map. Importing by name works from ES modules and from
-  CommonJS; a path inside a package no longer resolves, except the migration files of
-  `neuron-postgres` and the baselines of `neuron-eval`.
-- **Changed:** the packages are named `@conscia-labs/neuron`, `@conscia-labs/neuron-postgres`,
-  `@conscia-labs/neuron-sqlite` and `@conscia-labs/neuron-eval`, for npm. Imports change
-  with the names.
+- **Changed:** neuron is one package, `@conscia-labs/neuron`, for npm. The plugs for
+  PostgreSQL and SQLite and the evaluation are imported from `@conscia-labs/neuron/postgres`,
+  `@conscia-labs/neuron/sqlite` and `@conscia-labs/neuron/eval`; they were packages of
+  their own before.
+- The package has an `exports` map. Importing by name works from ES modules and from
+  CommonJS. No other path inside the package resolves, except the migration files and
+  the evaluation baselines.
 - `consolidate` and the keeper `consolidator`: a pass that merges memories that say the
   same thing into one. What was merged stays in the history of the memory it went into.
   A keeper can now answer a `merge`, and a capture's result counts `merged`.
@@ -25,7 +26,7 @@ marked **Breaking** here.
 - **Changed:** a keeper's call may carry `omitted`; a capture then counts only the
   memories that were in the prompt as shown.
 - `httpEmbedder`: a ready-made embedder for any endpoint in the OpenAI embeddings format.
-- `postgresVectors` in `neuron-postgres`: search by meaning on pgvector. Needs
+- `postgresVectors` in `neuron/postgres`: search by meaning on pgvector. Needs
   `migrations/003_vectors.sql`, which is only for projects that use it.
 - **Changed:** `reindex` makes only the vectors a scope lacks, so it can be called again
   after a failure and goes on where it stopped. `all` makes every vector again, and
@@ -59,10 +60,10 @@ marked **Breaking** here.
   a memory one search did not list ranks right after that search's last. The in-memory
   word search weighs rare words above common ones. Found with a real embedder.
 - The portrait prompt no longer notes a task the person asked for once. Found by the
-  first evaluation run on real models; the report is in `packages/neuron-eval/reports`.
-- New package `neuron-eval`: capture, summary, safety and recall cases, a runner that
+  first evaluation run on real models; the report is in `packages/neuron/reports`.
+- New package `neuron-eval`, now `neuron/eval`: capture, summary, safety and recall cases, a runner that
   takes the project's own model call, a report, and a comparison with a baseline.
-- New packages `neuron-postgres` and `neuron-sqlite`: the summary store, the entry store
+- New packages `neuron/postgres` and `neuron/sqlite`: the summary store, the entry store
   and text search on each database.
 - **Breaking:** `EntryStore` has `scan`, and `list` takes `offset`. `VectorIndex` has `ids`.
 - `audit` reports entries without a vector and vectors without an entry. `reindex` repairs

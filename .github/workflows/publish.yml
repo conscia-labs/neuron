@@ -1,6 +1,6 @@
 name: Publish
-# A tag vX.Y.Z on main publishes the four packages at that version to npm. Each package must name this repository and
-# this workflow as its trusted publisher on npm, so no token is stored here.
+# A tag vX.Y.Z on main publishes the package at that version to npm. The package must name this repository and this
+# workflow as its trusted publisher on npm, so no token is stored here.
 on:
   push:
     tags: ["v*.*.*"]
@@ -41,10 +41,8 @@ jobs:
       - run: node scripts/pack.mjs
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-      - name: Publish what is not on npm yet, the core first
+      - name: Publish, unless this version is on npm already
         run: |
-          for name in neuron neuron-postgres neuron-sqlite neuron-eval; do
-            version="$(node -p "require('./packages/$name/package.json').version")"
-            if npm view "@conscia-labs/$name@$version" version >/dev/null 2>&1; then echo "@conscia-labs/$name@$version is already published"; continue; fi
-            npm publish "out/conscia-labs-$name-$version.tgz" --access public
-          done
+          version="$(node -p "require('./packages/neuron/package.json').version")"
+          if npm view "@conscia-labs/neuron@$version" version >/dev/null 2>&1; then echo "@conscia-labs/neuron@$version is already published"; exit 0; fi
+          npm publish "out/conscia-labs-neuron-$version.tgz" --access public

@@ -1,4 +1,4 @@
-import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, VectorIndex, Version } from "@conscia-labs/neuron";
+import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, VectorIndex, Version } from "../index";
 
 /** What these stores need of a database client. A `Pool` of the `pg` package fits as it is. */
 export interface Queryable { query(text: string, values?: unknown[]): Promise<{ rows: any[] }> }

@@ -379,14 +379,14 @@ Separate packages, so the core keeps no dependency:
 
 - **In memory**, in the core: the entry store, word search and a vector index, for tests
   and for small apps. Built.
-- **`neuron-postgres`**: the summary store, the entry store and text search on
+- **`neuron/postgres`**: the summary store, the entry store and text search on
   PostgreSQL's full-text search. Built. It takes any client shaped like a `pg` pool and
   ships its tables as migration files. Search by meaning is on pgvector, with a migration
   of its own for projects that use it.
 - **`httpEmbedder`**, in the core: an embedder for any endpoint in the OpenAI embeddings
   format. It uses the platform's `fetch`, so the core still has no dependency.
 - **A reranker** is a [recipe](reranker.md), not a package.
-- **`neuron-sqlite`**: the summary store, the entry store and text search on FTS5, for
+- **`neuron/sqlite`**: the summary store, the entry store and text search on FTS5, for
   desktop apps and command-line tools. Built. It takes a `node:sqlite` or `better-sqlite3`
   database.
 - **An embedder** for any endpoint that speaks the OpenAI embeddings format. Not built.
@@ -466,11 +466,14 @@ neuron imports nothing from any project that uses it. A test fails if the core's
 
 ## Repository layout
 
-A pnpm workspace with one package per installable part:
+One package, `packages/neuron`, in a pnpm workspace with the examples:
 
-- `packages/neuron`: the core, with the in-memory plugs and the contract tests. It
-  compiles to CommonJS, so both CommonJS and ES module projects can import it.
-- `packages/neuron-postgres`, `packages/neuron-sqlite`: the ready-made plugs.
+- `src`: the core, with the in-memory plugs and the contract tests. It compiles to
+  CommonJS, which both CommonJS and ES module projects import by name.
+- `src/postgres`, `src/sqlite`: the ready-made plugs, each imported from its own path.
+  Neither has a dependency: each takes the database client the project already has.
+- `src/eval`: the evaluation sets and their runner.
+- `examples`: the runnable programs and the code of the guides.
 
 ## Build order
 
@@ -483,7 +486,7 @@ step.
 3. **Entries layer.** Built: the plugs, `remember`, `recall` with and without embeddings,
    `update`, `forget`, `reindex`, capture with the ready-made keeper, `tools`, the summary
    made from entries, the in-memory plugs and two contract suites.
-4. **Ready-made plugs.** `neuron-postgres`, `neuron-sqlite` and the embedder for
+4. **Ready-made plugs.** `neuron/postgres`, `neuron/sqlite` and the embedder for
    OpenAI-format endpoints.
 5. **Consolidation and recall evaluation.**
 

@@ -20,7 +20,7 @@ To run the two programs for real, set `MODEL_URL` (ending in `/chat/completions`
 pnpm chat
 ```
 
-The API also needs `DATABASE_URL`, and the migrations of `neuron-postgres` run in number
+The API also needs `DATABASE_URL`, and neuron's migrations run in number
 order.
 
 ```bash

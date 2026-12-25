@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import evaluation from "../dist/index.js";
+import evaluation from "../dist/eval/index.js";
 
 const { values } = parseArgs({ options: { model: { type: "string" }, set: { type: "string" }, runs: { type: "string", default: "1" }, out: { type: "string", default: "evaluation" }, baseline: { type: "string" }, expect: { type: "string" }, help: { type: "boolean" } } });
 if (values.help) {

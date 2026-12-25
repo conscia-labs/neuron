@@ -1,7 +1,7 @@
 {
   "name": "@conscia-labs/neuron",
   "version": "0.1.0",
-  "description": "A memory package for TypeScript projects.",
+  "description": "A memory library for TypeScript projects: a written summary and separate memories per scope, with pluggable storage, search and models.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -23,15 +23,38 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./postgres": {
+      "types": "./dist/postgres/index.d.ts",
+      "default": "./dist/postgres/index.js"
+    },
+    "./sqlite": {
+      "types": "./dist/sqlite/index.d.ts",
+      "default": "./dist/sqlite/index.js"
+    },
+    "./eval": {
+      "types": "./dist/eval/index.d.ts",
+      "default": "./dist/eval/index.js"
+    },
+    "./migrations/*": "./migrations/*",
+    "./baselines/*": "./baselines/*",
     "./package.json": "./package.json"
   },
   "files": [
     "CHANGELOG.md",
-    "dist"
+    "baselines",
+    "bin",
+    "dist",
+    "migrations"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && node --test test/*.test.mjs"
+  },
+  "bin": {
+    "neuron-eval": "./bin/neuron-eval.mjs"
+  },
+  "devDependencies": {
+    "pg": "^8.13.1"
   }
 }

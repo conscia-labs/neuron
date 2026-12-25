@@ -9,8 +9,8 @@ import test from "node:test";
 import pg from "pg";
 // The packages from an ES module, by name.
 import { applyAnswer, capture, learn, listEntries, memoryEntries, memoryStore, prepareLearn, read, remember, revise, section, storeContract } from "@conscia-labs/neuron";
-import { postgresEntries } from "@conscia-labs/neuron-postgres";
-import { sqliteEntries } from "@conscia-labs/neuron-sqlite";
+import { postgresEntries } from "@conscia-labs/neuron/postgres";
+import { sqliteEntries } from "@conscia-labs/neuron/sqlite";
 import { app } from "../api-postgres/server.mjs";
 import { chat } from "../cli-chat/chat.mjs";
 import { fromDocument } from "../guides/keeper.mjs";
@@ -104,7 +104,7 @@ test("example: the API on PostgreSQL captures, lists, recalls, exports and forge
   const schema = `neuron_example_${process.pid}`;
   const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
   await pool.query(`create schema ${schema}`);
-  const migrations = new URL("../node_modules/@conscia-labs/neuron-postgres/migrations/", import.meta.url);
+  const migrations = new URL("../node_modules/@conscia-labs/neuron/migrations/", import.meta.url);
   for (const file of ["001_init.sql", "002_origin.sql"]) await pool.query(readFileSync(new URL(file, migrations), "utf8"));
   const log = console.log; console.log = () => {};
   const server = createServer(app({ pool, callModel: scripted([["latest turns", JSON.stringify([{ op: "add", text: "Ada leads the billing team.", about: ["Billing"] }])], ["request to change them", JSON.stringify([{ op: "update", memory: 1, text: "Ada leads the search team.", about: ["Search"] }])]]) })).listen(0);

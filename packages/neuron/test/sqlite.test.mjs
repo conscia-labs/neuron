@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import neuron from "@conscia-labs/neuron";
-import plug from "../dist/index.js";
+import neuron from "../dist/index.js";
+import plug from "../dist/sqlite/index.js";
 
 const fresh = () => { const db = new DatabaseSync(":memory:"); db.exec(plug.schema); return db; };
 

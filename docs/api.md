@@ -1,6 +1,6 @@
 # API reference
 
-Generated from the source by `pnpm api`. Every name a package exports is here, with its declaration and what the source says about it. The [design](design.md) explains how they fit together.
+Generated from the source by `pnpm api`. Every name the package exports is here, under the path it is imported from, with its declaration and what the source says about it. The [design](design.md) explains how they fit together.
 
 ## @conscia-labs/neuron
 
@@ -1001,7 +1001,7 @@ type Version = {
 
 A text the memory had before.
 
-## @conscia-labs/neuron-postgres
+## @conscia-labs/neuron/postgres
 
 ### Pool
 
@@ -1059,7 +1059,7 @@ interface Queryable {
 
 What these stores need of a database client. A `Pool` of the `pg` package fits as it is.
 
-## @conscia-labs/neuron-sqlite
+## @conscia-labs/neuron/sqlite
 
 ### Database
 
@@ -1108,7 +1108,7 @@ function sqliteTextSearch(db: Database): TextSearch
 
 Search by words over the entries, with SQLite's FTS5. An entry is found when it holds any word of the query, best match first.
 
-## @conscia-labs/neuron-eval
+## @conscia-labs/neuron/eval
 
 ### CaptureCase
 

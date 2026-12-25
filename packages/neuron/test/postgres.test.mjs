@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import pg from "pg";
-import neuron from "@conscia-labs/neuron";
-import plug from "../dist/index.js";
+import neuron from "../dist/index.js";
+import plug from "../dist/postgres/index.js";
 
 // Runs against the database in NEURON_TEST_POSTGRES, in a schema of its own that it drops when done.
 const url = process.env.NEURON_TEST_POSTGRES;
 if (!url && process.env.CI) throw new Error("NEURON_TEST_POSTGRES is not set: CI must run these against a real PostgreSQL");
 
-if (!url) test("neuron-postgres", { skip: "set NEURON_TEST_POSTGRES to a PostgreSQL URL to run these" }, () => {});
+if (!url) test("postgres", { skip: "set NEURON_TEST_POSTGRES to a PostgreSQL URL to run these" }, () => {});
 else {
   const schema = `neuron_test_${process.pid}`;
   const pool = new pg.Pool({ connectionString: url, max: 12, options: `-c search_path=${schema},public` });

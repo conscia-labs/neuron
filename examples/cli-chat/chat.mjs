@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { capture, keeper, learn, listEntries, personFromMemories, read, recall, relearn, reviser, section } from "@conscia-labs/neuron";
-import { schema, sqliteEntries, sqliteStore, sqliteTextSearch } from "@conscia-labs/neuron-sqlite";
+import { schema, sqliteEntries, sqliteStore, sqliteTextSearch } from "@conscia-labs/neuron/sqlite";
 import { modelFromEnv } from "../model.mjs";
 
 const product = "Example chat";

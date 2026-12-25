@@ -58,7 +58,7 @@ const reranker = {
 
 ## What it gains
 
-The recall cases of `neuron-eval`, with the model-call reranker above on a small model and
+The recall cases of the [evaluation](evaluation.md), with the model-call reranker above on a small model and
 a lowest score of 5. The share of the expected memories among the first five:
 
 | Search | Without a reranker | With it |

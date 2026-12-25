@@ -80,7 +80,7 @@ only changes to memories that were in the prompt.
 
 A **store** is where memories live. The written memory needs a `NeuronStore`, four
 functions. Separate memories need an `EntryStore`, which is larger; start from
-`neuron-postgres` or `neuron-sqlite` if you can.
+`neuron/postgres` or `neuron/sqlite` if you can.
 
 [`guides/store.mjs`](../examples/guides/store.mjs) is a `NeuronStore` on a JSON file.
 The rules a store must keep:

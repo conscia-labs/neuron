@@ -1,5 +1,5 @@
 // Memory as a small HTTP API on PostgreSQL. Run it with `pnpm api` after setting DATABASE_URL, MODEL_URL and MODEL_NAME,
-// and after running the files in the neuron-postgres package's migrations folder, in number order.
+// and after running the files in neuron's migrations folder, in number order.
 //
 //   POST   /users/:id/turns            { turns: [{ role, text }], thread? }   capture from a thread's latest turns
 //   POST   /users/:id/changes          { request }                            change the memories in words
@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { NeuronError, capture, exportScope, forget, forgetAll, keeper, listEntries, recall, reviser } from "@conscia-labs/neuron";
-import { postgresEntries, postgresTextSearch } from "@conscia-labs/neuron-postgres";
+import { postgresEntries, postgresTextSearch } from "@conscia-labs/neuron/postgres";
 import { modelFromEnv } from "../model.mjs";
 
 const product = "Example API";

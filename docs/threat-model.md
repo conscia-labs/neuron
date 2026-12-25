@@ -52,7 +52,7 @@ suites, which run against the in-memory, SQLite and PostgreSQL stores.
 ## Asked of the model
 
 These depend on the model following the ready-made prompts. No prompt makes them
-certain. They are measured by the safety set of `neuron-eval`, which fails a run when one
+certain. They are measured by the safety set of the [evaluation](evaluation.md), which fails a run when one
 of them does not hold. Each case passed five runs out of five on each of three models.
 
 | Threat | What the prompts say | Measured by |

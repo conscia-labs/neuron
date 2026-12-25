@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import evaluation from "../dist/index.js";
+import evaluation from "../dist/eval/index.js";
 
 const { compare, render, run, sets } = evaluation;
 const today = new Date("2026-12-24T10:00:00Z");

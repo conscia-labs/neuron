@@ -10,8 +10,6 @@
   },
   "dependencies": {
     "@conscia-labs/neuron": "workspace:^",
-    "@conscia-labs/neuron-postgres": "workspace:^",
-    "@conscia-labs/neuron-sqlite": "workspace:^",
     "pg": "^8.13.1"
   }
 }

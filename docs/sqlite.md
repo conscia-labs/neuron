@@ -1,11 +1,11 @@
-# neuron-sqlite
+# neuron on SQLite
 
 neuron's stores and text search on SQLite, for desktop apps and command-line tools. No
 server is needed.
 
 ```ts
 import { DatabaseSync } from "node:sqlite";
-import { schema, sqliteEntries, sqliteStore, sqliteTextSearch } from "@conscia-labs/neuron-sqlite";
+import { schema, sqliteEntries, sqliteStore, sqliteTextSearch } from "@conscia-labs/neuron/sqlite";
 
 const db = new DatabaseSync("memory.db");
 db.exec(schema); // creates only the tables that are not there yet

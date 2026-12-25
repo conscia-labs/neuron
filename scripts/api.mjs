@@ -1,26 +1,25 @@
-// Writes docs/api.md from the source: every name a package exports, with its declaration and its comment. With --check it
+// Writes docs/api.md from the source: every name the package exports, with its declaration and its comment. With --check it
 // writes nothing and fails when a name has no comment or the file is out of date, so the reference cannot fall behind.
 import { readFileSync, writeFileSync } from "node:fs";
 import ts from "typescript";
 
-const packages = ["neuron", "neuron-postgres", "neuron-sqlite", "neuron-eval"];
+const paths = ["", "/postgres", "/sqlite", "/eval"];
 const { options } = ts.convertCompilerOptionsFromJson(JSON.parse(readFileSync("tsconfig.base.json", "utf8")).compilerOptions, ".");
-const entries = packages.map(name => `packages/${name}/src/index.ts`);
-// The packages are read from source, whatever was built.
-const program = ts.createProgram(entries, { ...options, noEmit: true, baseUrl: ".", paths: { "@conscia-labs/neuron": ["packages/neuron/src/index.ts"] } });
+const entries = paths.map(path => `packages/neuron/src${path}/index.ts`);
+const program = ts.createProgram(entries, { ...options, noEmit: true });
 const checker = program.getTypeChecker(), printer = ts.createPrinter({ removeComments: true });
 
 const undocumented = [];
-const lines = ["# API reference", "", "Generated from the source by `pnpm api`. Every name a package exports is here, with its declaration and what the source says about it. The [design](design.md) explains how they fit together.", ""];
-for (const [at, name] of packages.entries()) {
+const lines = ["# API reference", "", "Generated from the source by `pnpm api`. Every name the package exports is here, under the path it is imported from, with its declaration and what the source says about it. The [design](design.md) explains how they fit together.", ""];
+for (const [at, path] of paths.entries()) {
   const file = program.getSourceFile(entries[at]);
   const exported = checker.getExportsOfModule(checker.getSymbolAtLocation(file)).map(symbol => ({ name: symbol.name, symbol: symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol })).sort((a, b) => a.name.localeCompare(b.name));
-  lines.push(`## @conscia-labs/${name}`, "");
+  lines.push(`## @conscia-labs/neuron${path}`, "");
   for (const { name: exportName, symbol } of exported) {
     const declaration = symbol.declarations?.[0];
-    if (!declaration || (name !== "neuron" && declaration.getSourceFile().fileName.includes("packages/neuron/src"))) continue; // re-exported from the core: documented there
+    if (!declaration || !declaration.getSourceFile().fileName.includes(`packages/neuron/src${path}/`) || (!path && /src\/(postgres|sqlite|eval)\//.test(declaration.getSourceFile().fileName))) continue; // declared under another path: documented there
     const about = ts.displayPartsToString(symbol.getDocumentationComment(checker)).replace(/\s*\n\s*/g, " ").trim();
-    if (!about) undocumented.push(`${name}: ${exportName}`);
+    if (!about) undocumented.push(`neuron${path}: ${exportName}`);
     // A function or a constant by its type, a type by its declaration.
     const node = ts.isVariableDeclaration(declaration) ? declaration.parent.parent : declaration;
     const shown = ts.isFunctionDeclaration(node) ? `function ${exportName}${checker.signatureToString(checker.getSignatureFromDeclaration(node), node, ts.TypeFormatFlags.NoTruncation)}`

@@ -19,12 +19,15 @@ evaluation sets. Until 1.0 an interface may change between minor versions; the
 | [Threat model](docs/threat-model.md) | What neuron defends against and what your project must do itself |
 | [Design](docs/design.md) and [plan](docs/plan.md) | How it is built and what is left |
 
-| Package | What it is |
+It is one package with no dependencies. The plugs for a database are imported from a
+path of their own, so a project loads only what it uses.
+
+| Import | What it is |
 | --- | --- |
-| [`@conscia-labs/neuron`](packages/neuron) | The library, with in-memory plugs and the contract suites |
-| [`@conscia-labs/neuron-postgres`](packages/neuron-postgres) | Stores, text search and search by meaning on PostgreSQL |
-| [`@conscia-labs/neuron-sqlite`](packages/neuron-sqlite) | Stores and text search on SQLite |
-| [`@conscia-labs/neuron-eval`](packages/neuron-eval) | Evaluation sets for the ready-made prompts and for recall, run on your own model |
+| `@conscia-labs/neuron` | The library, with in-memory plugs and the contract suites |
+| [`@conscia-labs/neuron/postgres`](docs/postgres.md) | Stores, text search and search by meaning on PostgreSQL |
+| [`@conscia-labs/neuron/sqlite`](docs/sqlite.md) | Stores and text search on SQLite |
+| [`@conscia-labs/neuron/eval`](docs/evaluation.md) | Evaluation sets for the ready-made prompts and for recall, run on your own model |
 
 ## Install
 
@@ -32,9 +35,9 @@ evaluation sets. Until 1.0 an interface may change between minor versions; the
 npm install @conscia-labs/neuron
 ```
 
-Add a storage package when you want one: `@conscia-labs/neuron-postgres` or
-`@conscia-labs/neuron-sqlite`. The packages need Node 22 or later and are released
-together under one version. They work from ES modules and from CommonJS.
+It needs Node 22 or later and works from ES modules and from CommonJS. The database
+plugs take the client your project already has, a `pg` pool or a SQLite database, so
+installing neuron installs nothing else.
 
 ## Use
 
@@ -104,11 +107,10 @@ pnpm test
 
 ## Release
 
-The four packages are published to npm together. Set one version in every
-`packages/*/package.json`, move the changelog's Unreleased entries under it, and push a
-tag `vX.Y.Z` on `main`. The Publish workflow tests, packs and publishes what is not on
-npm yet. It uses npm's trusted publishing, so each package names this repository and
-`publish.yml` as its publisher on npm and no token is stored here.
+Set the version in `packages/neuron/package.json`, move the changelog's Unreleased
+entries under it, and push a tag `vX.Y.Z` on `main`. The Publish workflow tests, packs
+and publishes it to npm. It uses npm's trusted publishing, so the package names this
+repository and `publish.yml` as its publisher on npm and no token is stored here.
 
 ## Licence
 

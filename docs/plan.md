@@ -27,6 +27,8 @@ Not yet true of it:
 - Its prompts and recall have passed only a first, small evaluation: three models and
   one embedder.
 - It is ready to publish but not published: 0.1.0 waits for its first release to npm.
+- It is one package since 2026-12-26. Where the phases below name `neuron/postgres`,
+  `neuron/sqlite` or the evaluation as packages, they are now parts of it.
 - Recall has only been measured over twelve memories.
 
 ## What "fully functional and trustworthy" means
@@ -82,7 +84,7 @@ no feature.
 | --- | --- | --- |
 | Put the repository on GitHub. Done 2026-12-25: public, at `conscia-labs/neuron` | S | Anyone can read the design and the code |
 | CI: typecheck and tests on the Node versions the projects use | S | A pull request cannot merge with a failing test |
-| Choose the package scope and the registry, and publish 0.1.0. Chosen 2026-12-25: `@conscia-labs/neuron` and its three siblings on npm, public. The packages pack and install; 0.1.0 is not published yet | S | A project installs neuron by version and its CI passes |
+| Choose the package scope and the registry, and publish 0.1.0. Chosen 2026-12-25: `@conscia-labs/neuron` on npm, public, as one package. It packs and installs; 0.1.0 is not published yet | S | A project installs neuron by version and its CI passes |
 | Choose a licence. Done 2026-12-25: MIT | S | The repository says how it may be used |
 | Changelog and versioning rules | S | Every release says what changed; a breaking change raises the right number |
 
@@ -111,15 +113,15 @@ weakness above.
 
 | Work | Closes | Size | Done when |
 | --- | --- | --- | --- |
-| `neuron-postgres`: the summary store with versions, the entry store, text search on Postgres full-text search | | L | All contract suites pass against a real Postgres in CI |
+| `neuron/postgres`: the summary store with versions, the entry store, text search on Postgres full-text search | | L | All contract suites pass against a real Postgres in CI |
 | The SQL it needs, as migration files the project runs with its own tool | | S | A project applies them with the migration tool it already has; nothing in neuron runs migrations |
 | A contract suite for text search | | S | Scope isolation and the limit are proven for every text search plug |
 | Concurrency cases in the suites, run with real parallel connections | | M | "Only one of two writes lands" holds on Postgres, not only in one process |
 | `audit(scope)`: compares the entry store with the vector index and reports what is missing or left over; `reindex` repairs it | W8 | S | A failed index write is visible and fixable |
-| `neuron-sqlite`: the same stores on SQLite with FTS5 | | M | The contract suites pass; a desktop app needs no server |
+| `neuron/sqlite`: the same stores on SQLite with FTS5 | | M | The contract suites pass; a desktop app needs no server |
 | Paging for `listEntries` and `reindex` | W11 | S | A scope of 10,000 memories lists and reindexes without loading all at once |
 
-A project may use `neuron-postgres` or write the stores with its own database layer. For
+A project may use `neuron/postgres` or write the stores with its own database layer. For
 a project that writes its own, the contract suites are what keeps it honest.
 
 ## Phase 3: prove the prompts
@@ -139,11 +141,11 @@ trustworthy, and it should run before any project stores a real person's memorie
 
 The sets need a live model, so they run by hand or on a schedule, not on every commit.
 
-**Status, 2026-12-25.** Built, in `packages/neuron-eval`: 24 cases in four sets, one
+**Status, 2026-12-25.** Built, now in `packages/neuron/src/eval`: 24 cases in four sets, one
 command, a report, and a comparison with a baseline. The first run is done, on three
 models with five runs per case: every capture, summary and safety case passed on all
 three. It led to one change to the portrait prompt and to four fixes in the evaluation.
-The [report](../packages/neuron-eval/reports/2026-12-25.md) says what the run does not
+The [report](../packages/neuron/reports/2026-12-25.md) says what the run does not
 show. Recall with a reranker has not run.
 
 Recall was also run with a real embedder. By meaning it brought back everything the
@@ -187,7 +189,7 @@ right from wrong among the hits is a reranker's work (phase 5).
 | Work | Size | Done when |
 | --- | --- | --- |
 | An embedder for endpoints in the OpenAI embeddings format | Done | It passes a contract suite against a recorded endpoint |
-| The vector index on pgvector, in `neuron-postgres` | Done | The vector contract passes on real Postgres |
+| The vector index on pgvector, in `neuron/postgres` | Done | The vector contract passes on real Postgres |
 | A reranker example for one common endpoint, as a recipe and not a dependency | Done: [the recipe](reranker.md) | The recall cases show what it gains |
 | `reindex` that resumes after a failure and reports progress | Done | A model change on a large scope can be interrupted and continued |
 | The recall cases run on the embedding model each project uses | Done | A project sees its own numbers before turning embeddings on |
@@ -245,13 +247,14 @@ scope gets large. Phase 7 runs alongside from phase 2 on, since guides are cheap
 write while the interfaces are fresh.
 
 The interfaces change in phases 1 and 4 (the entry store gains `apply`, memories gain an
-origin). Writing `neuron-postgres` before phase 1 would mean writing it twice, which is
+origin). Writing `neuron/postgres` before phase 1 would mean writing it twice, which is
 why storage is phase 2.
 
 ## Decisions needed
 
-1. **Scope and registry.** Decided 2026-12-25: `@conscia-labs/neuron` on npm, public,
-   with the three other packages beside it under the same scope.
+1. **Scope and registry.** Decided 2026-12-25: `@conscia-labs/neuron` on npm, public.
+   Decided 2026-12-26: one package, with the database plugs and the evaluation under
+   paths of their own.
 2. **Licence.** Decided 2026-12-25: MIT, and the repository is public.
 3. **The evaluation models.** Which models the sets run on, and which model judges the
    rubric.
