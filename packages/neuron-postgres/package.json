@@ -1,18 +1,37 @@
 {
-  "name": "neuron-postgres",
-  "private": true,
-  "license": "MIT",
+  "name": "@conscia-labs/neuron-postgres",
   "version": "0.1.0",
-  "description": "neuron's stores and text search on PostgreSQL.",
+  "description": "neuron's stores, text search and search by meaning on PostgreSQL.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conscia-labs/neuron.git",
+    "directory": "packages/neuron-postgres"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist", "migrations"],
+  "files": [
+    "CHANGELOG.md",
+    "dist",
+    "migrations"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && node --test test/*.test.mjs"
   },
-  "dependencies": { "neuron": "workspace:*" },
-  "devDependencies": { "pg": "^8.13.1" }
+  "dependencies": {
+    "@conscia-labs/neuron": "workspace:^"
+  },
+  "devDependencies": {
+    "pg": "^8.13.1"
+  }
 }

@@ -1,0 +1,50 @@
+name: Publish
+# A tag vX.Y.Z on main publishes the four packages at that version to npm. Each package must name this repository and
+# this workflow as its trusted publisher on npm, so no token is stored here.
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm-production
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: neuron
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NEURON_TEST_POSTGRES: postgres://postgres:neuron@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The release commit is on main
+        run: git fetch --no-tags origin main && git merge-base --is-ancestor "$(git rev-list -n 1 "$GITHUB_REF_NAME")" origin/main
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: node scripts/pack.mjs
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Publish what is not on npm yet, the core first
+        run: |
+          for name in neuron neuron-postgres neuron-sqlite neuron-eval; do
+            version="$(node -p "require('./packages/$name/package.json').version")"
+            if npm view "@conscia-labs/$name@$version" version >/dev/null 2>&1; then echo "@conscia-labs/$name@$version is already published"; continue; fi
+            npm publish "out/conscia-labs-$name-$version.tgz" --access public
+          done

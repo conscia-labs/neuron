@@ -16,14 +16,14 @@ importers:
 
   packages/neuron-eval:
     dependencies:
-      neuron:
-        specifier: workspace:*
+      '@conscia-labs/neuron':
+        specifier: workspace:^
         version: link:../neuron
 
   packages/neuron-postgres:
     dependencies:
-      neuron:
-        specifier: workspace:*
+      '@conscia-labs/neuron':
+        specifier: workspace:^
         version: link:../neuron
     devDependencies:
       pg:
@@ -32,8 +32,8 @@ importers:
 
   packages/neuron-sqlite:
     dependencies:
-      neuron:
-        specifier: workspace:*
+      '@conscia-labs/neuron':
+        specifier: workspace:^
         version: link:../neuron
 
 packages:

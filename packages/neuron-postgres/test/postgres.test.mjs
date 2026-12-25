@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import pg from "pg";
-import neuron from "neuron";
+import neuron from "@conscia-labs/neuron";
 import plug from "../dist/index.js";
 
 // Runs against the database in NEURON_TEST_POSTGRES, in a schema of its own that it drops when done.

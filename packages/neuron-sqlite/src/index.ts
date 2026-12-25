@@ -1,4 +1,4 @@
-import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, Version } from "neuron";
+import type { Change, Entry, EntryStore, EntryVersion, Memory, Origin, NeuronStore, Reason, TextSearch, Version } from "@conscia-labs/neuron";
 
 /** What these stores need of a database. `DatabaseSync` of `node:sqlite` fits as it is, and so does a `better-sqlite3` database. */
 export interface Database {

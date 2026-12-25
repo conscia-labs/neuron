@@ -1,4 +1,4 @@
-import { capture, consolidate, consolidator, keeper, reviser, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, person, personFromMemories, project, projectFromMemories, read, recall, remember, replace, type CallModel, type Embedder, type EntryDeps, type Floors, type Reranker, type Thread, type Turn } from "neuron";
+import { capture, consolidate, consolidator, keeper, reviser, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, person, personFromMemories, project, projectFromMemories, read, recall, remember, replace, type CallModel, type Embedder, type EntryDeps, type Floors, type Reranker, type Thread, type Turn } from "@conscia-labs/neuron";
 
 export { sets } from "./cases";
 

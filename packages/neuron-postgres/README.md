@@ -4,7 +4,7 @@ neuron's stores, text search and search by meaning on PostgreSQL 13 or later.
 
 ```ts
 import { Pool } from "pg";
-import { postgresEntries, postgresStore, postgresTextSearch, postgresVectors } from "neuron-postgres";
+import { postgresEntries, postgresStore, postgresTextSearch, postgresVectors } from "@conscia-labs/neuron-postgres";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const deps = {

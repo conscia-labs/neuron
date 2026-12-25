@@ -5,7 +5,7 @@ server is needed.
 
 ```ts
 import { DatabaseSync } from "node:sqlite";
-import { schema, sqliteEntries, sqliteStore, sqliteTextSearch } from "neuron-sqlite";
+import { schema, sqliteEntries, sqliteStore, sqliteTextSearch } from "@conscia-labs/neuron-sqlite";
 
 const db = new DatabaseSync("memory.db");
 db.exec(schema); // creates only the tables that are not there yet

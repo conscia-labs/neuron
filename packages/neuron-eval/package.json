@@ -1,18 +1,38 @@
 {
-  "name": "neuron-eval",
-  "private": true,
-  "license": "MIT",
+  "name": "@conscia-labs/neuron-eval",
   "version": "0.1.0",
   "description": "Evaluation sets for neuron's ready-made prompts and recall, run on a project's own model.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conscia-labs/neuron.git",
+    "directory": "packages/neuron-eval"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "bin": { "neuron-eval": "./bin/neuron-eval.mjs" },
-  "files": ["dist", "bin", "baselines"],
+  "bin": {
+    "neuron-eval": "./bin/neuron-eval.mjs"
+  },
+  "files": [
+    "CHANGELOG.md",
+    "baselines",
+    "bin",
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && node --test test/*.test.mjs"
   },
-  "dependencies": { "neuron": "workspace:*" }
+  "dependencies": {
+    "@conscia-labs/neuron": "workspace:^"
+  }
 }

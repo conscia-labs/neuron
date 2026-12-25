@@ -26,7 +26,7 @@ Not yet true of it:
 
 - Its prompts and recall have passed only a first, small evaluation: three models and
   one embedder.
-- It cannot be installed: it is not published to a registry.
+- It is ready to publish but not published: 0.1.0 waits for its first release to npm.
 - Recall has only been measured over twelve memories.
 
 ## What "fully functional and trustworthy" means
@@ -82,7 +82,7 @@ no feature.
 | --- | --- | --- |
 | Put the repository on GitHub. Done 2026-12-25: public, at `conscia-labs/neuron` | S | Anyone can read the design and the code |
 | CI: typecheck and tests on the Node versions the projects use | S | A pull request cannot merge with a failing test |
-| Choose the package scope and the registry, and publish 0.1.0 | S | A project installs neuron by version and its CI passes |
+| Choose the package scope and the registry, and publish 0.1.0. Chosen 2026-12-25: `@conscia-labs/neuron` and its three siblings on npm, public. The packages pack and install; 0.1.0 is not published yet | S | A project installs neuron by version and its CI passes |
 | Choose a licence. Done 2026-12-25: MIT | S | The repository says how it may be used |
 | Changelog and versioning rules | S | Every release says what changed; a breaking change raises the right number |
 
@@ -244,7 +244,8 @@ why storage is phase 2.
 
 ## Decisions needed
 
-1. **Scope and registry.** Under which name and where neuron is published.
+1. **Scope and registry.** Decided 2026-12-25: `@conscia-labs/neuron` on npm, public,
+   with the three other packages beside it under the same scope.
 2. **Licence.** Decided 2026-12-25: MIT, and the repository is public.
 3. **The evaluation models.** Which models the sets run on, and which model judges the
    rubric.

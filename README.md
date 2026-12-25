@@ -6,21 +6,33 @@ undo, and separate entries found again by recall, with or without embeddings.
 
 A project plugs in its own storage and its own model call, or uses the ready-made plugs.
 
-Status: the summary layer and the entries layer are built, with stores for PostgreSQL,
-SQLite and in memory. The prompts have not been measured on a real model yet, and nothing
-is published to a registry. Read the [design](docs/design.md) and the [plan](docs/plan.md).
+Status: before 1.0. The summary layer and the entries layer are built, with stores for
+PostgreSQL, SQLite and in memory, and the prompts are measured on real models by the
+evaluation sets. Until 1.0 an interface may change between minor versions; the
+[changelog](CHANGELOG.md) says so each time. Read the [design](docs/design.md) and the
+[plan](docs/plan.md).
 
 | Package | What it is |
 | --- | --- |
-| [`neuron`](packages/neuron) | The library, with in-memory plugs and the contract suites |
-| [`neuron-postgres`](packages/neuron-postgres) | Stores and text search on PostgreSQL |
-| [`neuron-sqlite`](packages/neuron-sqlite) | Stores and text search on SQLite |
-| [`neuron-eval`](packages/neuron-eval) | Evaluation sets for the ready-made prompts and for recall, run on your own model |
+| [`@conscia-labs/neuron`](packages/neuron) | The library, with in-memory plugs and the contract suites |
+| [`@conscia-labs/neuron-postgres`](packages/neuron-postgres) | Stores, text search and search by meaning on PostgreSQL |
+| [`@conscia-labs/neuron-sqlite`](packages/neuron-sqlite) | Stores and text search on SQLite |
+| [`@conscia-labs/neuron-eval`](packages/neuron-eval) | Evaluation sets for the ready-made prompts and for recall, run on your own model |
+
+## Install
+
+```bash
+npm install @conscia-labs/neuron
+```
+
+Add a storage package when you want one: `@conscia-labs/neuron-postgres` or
+`@conscia-labs/neuron-sqlite`. The packages need Node 22 or later and are released
+together under one version.
 
 ## Use
 
 ```ts
-import { learn, memoryStore, person, read, section } from "neuron";
+import { learn, memoryStore, person, read, section } from "@conscia-labs/neuron";
 
 const shape = person({ product: "Acme" });
 const deps = {
@@ -48,7 +60,7 @@ new text and how a thread is told about it.
 ## Separate memories
 
 ```ts
-import { capture, keeper, listEntries, learn, memoryEntries, memoryTextSearch, personFromMemories, recall, tools } from "neuron";
+import { capture, keeper, listEntries, learn, memoryEntries, memoryTextSearch, personFromMemories, recall, tools } from "@conscia-labs/neuron";
 
 const entries = memoryEntries(); // or your own EntryStore
 const all = { ...deps, entries, text: memoryTextSearch(entries) }; // add embedder, vectors and reranker when you have them
@@ -82,6 +94,14 @@ pnpm install
 ```bash
 pnpm test
 ```
+
+## Release
+
+The four packages are published to npm together. Set one version in every
+`packages/*/package.json`, move the changelog's Unreleased entries under it, and push a
+tag `vX.Y.Z` on `main`. The Publish workflow tests, packs and publishes what is not on
+npm yet. It uses npm's trusted publishing, so each package names this repository and
+`publish.yml` as its publisher on npm and no token is stored here.
 
 ## Licence
 

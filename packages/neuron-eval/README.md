@@ -68,7 +68,7 @@ search. neuron's own tests fail when that gets worse.
 ## Your own cases
 
 ```js
-import { run, render, sets } from "neuron-eval";
+import { run, render, sets } from "@conscia-labs/neuron-eval";
 
 const mine = [{
   kind: "capture", name: "our ticket numbers are not memories",

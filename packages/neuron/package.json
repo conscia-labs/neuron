@@ -1,13 +1,27 @@
 {
-  "name": "neuron",
-  "private": true,
-  "license": "MIT",
+  "name": "@conscia-labs/neuron",
   "version": "0.1.0",
   "description": "A memory package for TypeScript projects.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conscia-labs/neuron.git",
+    "directory": "packages/neuron"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "CHANGELOG.md",
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

@@ -5,6 +5,9 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- **Changed:** the packages are named `@conscia-labs/neuron`, `@conscia-labs/neuron-postgres`,
+  `@conscia-labs/neuron-sqlite` and `@conscia-labs/neuron-eval`, for npm. Imports change
+  with the names.
 - `consolidate` and the keeper `consolidator`: a pass that merges memories that say the
   same thing into one. What was merged stays in the history of the memory it went into.
   A keeper can now answer a `merge`, and a capture's result counts `merged`.
