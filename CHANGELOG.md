@@ -1,0 +1,28 @@
+# Changelog
+
+Until 1.0 the store interfaces may change between minor versions. Each such change is
+marked **Breaking** here.
+
+## Unreleased
+
+- **Breaking:** `EntryStore` has `state` in place of `epoch`, and a new `apply` that writes
+  a capture's changes as one step, once per capture ID.
+- **Breaking:** `Memory` has `clearedAt`, the version of the last clear, and a store must
+  keep it. A pass that began before a clear is now always "stale".
+- **Breaking:** `applyCapture` takes the capture's ID and the scope's revision, and
+  `shown` is a list of IDs. Spread what `prepareCapture` answered.
+- A capture lands whole or not at all, and is refused with "conflict" when a memory of the
+  scope changed since the keeper saw them. `capture` then runs once more.
+- The model call may answer `{ text, truncated }`. A cut-off answer is never written; the
+  outcome is "truncated".
+- `relearn` empties a summary and its earlier texts before learning it again, for after a
+  memory was forgotten.
+- Errors are `NeuronError` with `kind` "input" or "plug". It extends `RangeError`.
+- `onEvent` in `deps` reports each operation's outcome and time, never text.
+- Memories say what they are about: `about` on entries, `subjects`, and `about` filters on
+  `recall` and `listEntries`.
+
+## 0.1.0
+
+- The summary layer, the entries layer with recall, capture, the ready-made summaries,
+  keeper and tools, in-memory plugs and contract suites.

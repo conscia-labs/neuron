@@ -1,0 +1,261 @@
+import type { EntryStore, VectorIndex } from "./entries";
+import type { NeuronStore } from "./types";
+
+const expect = (ok: boolean, message: string) => { if (!ok) throw new Error(`store contract: ${message}`); };
+
+/**
+ * What every store must do, as cases a project runs against its own store with its own test runner:
+ *
+ *     for (const { name, run } of storeContract(() => myStore())) test(name, run);
+ *
+ * `make` answers a store with nothing in it. The cases use scopes that start with "contract:".
+ */
+export function storeContract(make: () => NeuronStore | Promise<NeuronStore>): { name: string; run: () => Promise<void> }[] {
+  const a = "contract:a", b = "contract:b";
+  const written = async (store: NeuronStore, scope: string, text: string, expected: number) => {
+    const memory = await store.write(scope, { text, expected, reason: "learn" });
+    if (memory === "conflict") throw new Error(`store contract: a write at version ${expected} was refused`);
+    return memory;
+  };
+  return [
+    { name: "a scope nothing was written to reads empty at version 0", async run() {
+      const store = await make();
+      const memory = await store.read(a);
+      expect(memory.text === null && memory.version === 0 && memory.updatedAt === null && memory.clearedAt === 0, "expected { text: null, version: 0, updatedAt: null, clearedAt: 0 }");
+      expect((await store.history(a, 10)).length === 0, "expected no history");
+    } },
+    { name: "a write at the stored version lands and the version goes up by one", async run() {
+      const store = await make();
+      const first = await written(store, a, "one", 0);
+      expect(first.text === "one" && first.version === 1 && typeof first.updatedAt === "string", "the first write answers the text at version 1");
+      const second = await written(store, a, "two", 1);
+      expect(second.version === 2, "the second write is version 2");
+      const read = await store.read(a);
+      expect(read.text === "two" && read.version === 2, "read answers what was written last");
+    } },
+    { name: "a write at another version is refused and changes nothing", async run() {
+      const store = await make();
+      await written(store, a, "one", 0);
+      expect((await store.write(a, { text: "late", expected: 0, reason: "learn" })) === "conflict", "a write at an old version answers \"conflict\"");
+      expect((await store.write(a, { text: "early", expected: 5, reason: "learn" })) === "conflict", "a write at a version not yet reached answers \"conflict\"");
+      const read = await store.read(a);
+      expect(read.text === "one" && read.version === 1, "the memory is as it was");
+    } },
+    { name: "of two writes at one version only one lands", async run() {
+      const store = await make();
+      await written(store, a, "one", 0);
+      const both = await Promise.all(["left", "right"].map(text => store.write(a, { text, expected: 1, reason: "edit" })));
+      expect(both.filter(result => result === "conflict").length === 1, "exactly one of the two answers \"conflict\"");
+      expect((await store.read(a)).version === 2, "the version went up once");
+    } },
+    { name: "history holds the earlier texts, newest first, with how each came about", async run() {
+      const store = await make();
+      await store.write(a, { text: "one", expected: 0, reason: "learn" });
+      await store.write(a, { text: "two", expected: 1, reason: "revise" });
+      await store.write(a, { text: "three", expected: 2, reason: "edit" });
+      const earlier = await store.history(a, 10);
+      expect(earlier.length === 2, "two earlier texts, never the current one");
+      expect(earlier[0]?.version === 2 && earlier[0].text === "two" && earlier[0].reason === "revise", "the newest earlier text is version 2, written by revise");
+      expect(earlier[1]?.version === 1 && earlier[1].text === "one" && earlier[1].reason === "learn", "then version 1, written by learn");
+      expect(earlier.every(entry => !Number.isNaN(Date.parse(entry.at))), "each has the time it was written");
+      expect((await store.history(a, 1)).length === 1, "the limit is kept");
+    } },
+    { name: "clear empties the memory at the next version and deletes every earlier text", async run() {
+      const store = await make();
+      await written(store, a, "one", 0);
+      await written(store, a, "two", 1);
+      const cleared = await store.clear(a);
+      expect(cleared.text === null && cleared.version === 3 && cleared.clearedAt === 3, "cleared is empty at version 3, which is its clearedAt");
+      expect((await store.history(a, 10)).length === 0, "no earlier text is left");
+      expect((await store.write(a, { text: "late", expected: 2, reason: "learn" })) === "conflict", "a write from before the clear is refused");
+      const again = await written(store, a, "fresh", 3);
+      expect(again.version === 4 && again.clearedAt === 3 && (await store.read(a)).clearedAt === 3, "a write after the clear goes on from its version and keeps clearedAt");
+      expect((await store.history(a, 10)).length === 0, "the empty memory is not an earlier text");
+    } },
+    { name: "scopes do not see each other", async run() {
+      const store = await make();
+      await written(store, a, "for a", 0);
+      expect((await store.read(b)).version === 0, "another scope is still empty");
+      await written(store, b, "for b", 0);
+      await store.clear(a);
+      expect((await store.read(b)).text === "for b", "clearing one scope leaves the other");
+    } },
+  ];
+}
+
+/** What every entry store must do, as cases to run like `storeContract`. `make` answers a store with nothing in it. */
+export function entryStoreContract(make: () => EntryStore | Promise<EntryStore>): { name: string; run: () => Promise<void> }[] {
+  const a = "contract:a", b = "contract:b";
+  return [
+    { name: "an added entry is read back at version 1 under its scope only", async run() {
+      const store = await make();
+      const entry = await store.add(a, { text: "one", about: [] });
+      expect(entry.text === "one" && entry.version === 1 && entry.id.length > 0, "add answers the entry at version 1 with an ID");
+      expect(!Number.isNaN(Date.parse(entry.createdAt)) && entry.createdAt === entry.updatedAt, "a new entry was created and changed at one time");
+      expect((await store.get(a, entry.id))?.text === "one", "get answers it");
+      expect((await store.get(b, entry.id)) === null, "another scope does not have it");
+      expect((await store.get(a, "contract:no-such-id")) === null, "an unknown ID answers null");
+      expect((await store.add(a, { text: "one", about: [] })).id !== entry.id, "every entry has its own ID");
+    } },
+    { name: "an update at the stored version lands, any other is refused", async run() {
+      const store = await make();
+      const { id } = await store.add(a, { text: "one", about: [] });
+      const second = await store.update(a, id, { text: "two", about: [], expected: 1 });
+      expect(second !== "conflict" && second.text === "two" && second.version === 2, "the update answers version 2");
+      expect((await store.update(a, id, { text: "late", about: [], expected: 1 })) === "conflict", "an update at an old version answers \"conflict\"");
+      expect((await store.update(b, id, { text: "other", about: [], expected: 2 })) === "conflict", "an update under another scope answers \"conflict\"");
+      expect((await store.update(a, "contract:no-such-id", { text: "x", about: [], expected: 1 })) === "conflict", "an update of an unknown entry answers \"conflict\"");
+      expect((await store.get(a, id))?.text === "two", "the entry is as the one update left it");
+      const both = await Promise.all(["left", "right"].map(text => store.update(a, id, { text, about: [], expected: 2 })));
+      expect(both.filter(result => result === "conflict").length === 1, "of two updates at one version only one lands");
+    } },
+    { name: "history holds an entry's earlier texts, newest first", async run() {
+      const store = await make();
+      const { id } = await store.add(a, { text: "one", about: [] });
+      await store.update(a, id, { text: "two", about: [], expected: 1 });
+      await store.update(a, id, { text: "three", about: [], expected: 2 });
+      const earlier = await store.history(a, id, 10);
+      expect(earlier.length === 2 && earlier[0]?.version === 2 && earlier[0].text === "two" && earlier[1]?.version === 1 && earlier[1].text === "one", "versions 2 and 1, never the current one");
+      expect((await store.history(a, id, 1)).length === 1, "the limit is kept");
+      expect((await store.history(b, id, 10)).length === 0, "another scope sees no history");
+    } },
+    { name: "list answers the scope's entries, the most recently changed first", async run() {
+      const store = await make();
+      const first = await store.add(a, { text: "first", about: [] }), second = await store.add(a, { text: "second", about: [] });
+      await store.add(b, { text: "elsewhere", about: [] });
+      expect((await store.list(a, { limit: 10 })).map(entry => entry.id).join() === [second.id, first.id].join(), "the newest entry comes first");
+      await store.update(a, first.id, { text: "first, changed", about: [], expected: 1 });
+      expect((await store.list(a, { limit: 10 }))[0]?.id === first.id, "a changed entry moves to the front");
+      expect((await store.list(a, { limit: 1 })).length === 1, "the limit is kept");
+    } },
+    { name: "an entry keeps what it is about, and list finds it by a subject whatever its case", async run() {
+      const store = await make();
+      const billing = await store.add(a, { text: "one", about: ["Billing", "Invoice service"] });
+      await store.add(a, { text: "two", about: [] });
+      await store.add(b, { text: "elsewhere", about: ["Billing"] });
+      expect((await store.get(a, billing.id))?.about.join() === "Billing,Invoice service", "the subjects are read back as given");
+      expect((await store.list(a, { limit: 10, about: "billing" })).map(entry => entry.id).join() === billing.id, "only the scope's entries about the subject");
+      expect((await store.list(a, { limit: 10, about: "Bill" })).length === 0, "a subject is matched whole");
+      const moved = await store.update(a, billing.id, { text: "one", about: ["Payments"], expected: 1 });
+      expect(moved !== "conflict" && moved.about.join() === "Payments", "an update replaces the subjects");
+      expect((await store.list(a, { limit: 10, about: "billing" })).length === 0 && (await store.list(a, { limit: 10, about: "PAYMENTS" })).length === 1, "list follows the change");
+      expect((await store.history(a, billing.id, 10))[0]?.about.join() === "Billing,Invoice service", "history keeps what the entry was about before");
+    } },
+    { name: "remove deletes one entry and its history", async run() {
+      const store = await make();
+      const gone = await store.add(a, { text: "gone", about: [] }), kept = await store.add(a, { text: "kept", about: [] });
+      await store.update(a, gone.id, { text: "gone, changed", about: [], expected: 1 });
+      await store.remove(b, gone.id);
+      expect((await store.get(a, gone.id)) !== null, "removing under another scope removes nothing");
+      await store.remove(a, gone.id);
+      expect((await store.get(a, gone.id)) === null && (await store.history(a, gone.id, 10)).length === 0, "the entry and its earlier texts are gone");
+      expect((await store.list(a, { limit: 10 })).map(entry => entry.id).join() === kept.id, "the other entry stays");
+      await store.remove(a, gone.id);
+    } },
+    { name: "clear deletes the scope's entries and moves its epoch on", async run() {
+      const store = await make();
+      expect((await store.state(a)).epoch === 0, "a scope starts at epoch 0");
+      await store.add(a, { text: "one", about: [] });
+      const other = await store.add(b, { text: "for b", about: [] });
+      await store.clear(a);
+      expect((await store.list(a, { limit: 10 })).length === 0, "no entry is left");
+      expect((await store.state(a)).epoch === 1 && (await store.state(b)).epoch === 0, "only the cleared scope's epoch moved");
+      expect((await store.get(b, other.id)) !== null, "the other scope keeps its entries");
+      await store.clear(a);
+      expect((await store.state(a)).epoch === 2, "every clear moves the epoch, also of an empty scope");
+    } },
+    { name: "every change to a scope's entries moves its revision, and only its own", async run() {
+      const store = await make();
+      const seen = new Set<number>();
+      const moved = async (what: string) => { const { revision } = await store.state(a); expect(!seen.has(revision), `${what} moves the revision`); seen.add(revision); };
+      await moved("a new scope");
+      const { id } = await store.add(a, { text: "one", about: [] });
+      await moved("add");
+      await store.update(a, id, { text: "two", about: [], expected: 1 });
+      await moved("update");
+      await store.remove(a, id);
+      await moved("remove");
+      await store.clear(a);
+      await moved("clear");
+      const other = (await store.state(b)).revision;
+      await store.add(a, { text: "three", about: [] });
+      expect((await store.state(b)).revision === other, "another scope's revision stays");
+      const still = (await store.state(a)).revision;
+      await store.get(a, id); await store.list(a, { limit: 10 }); await store.history(a, id, 10);
+      expect((await store.state(a)).revision === still, "reading moves nothing");
+    } },
+    { name: "apply writes a capture's changes in one step and answers an ID per change", async run() {
+      const store = await make();
+      const kept = await store.add(a, { text: "kept", about: ["Old"] }), gone = await store.add(a, { text: "gone", about: [] });
+      const applied = await store.apply(a, { capture: "contract:1", ...(await store.state(a)), changes: [
+        { op: "add", text: "new", about: ["Billing"] }, { op: "update", id: kept.id, text: "kept, changed", about: ["New"] },
+        { op: "remove", id: gone.id }, { op: "update", id: "contract:no-such-id", text: "x", about: [] }, { op: "remove", id: "contract:no-such-id" },
+      ] });
+      expect(Array.isArray(applied) && applied.length === 5, "one answer per change");
+      const [added, updated, removed, ...missing] = applied as (string | null)[];
+      expect(typeof added === "string" && (await store.get(a, added))?.text === "new" && (await store.get(a, added))?.about.join() === "Billing", "the added entry is there under the answered ID");
+      const changed = await store.get(a, kept.id);
+      expect(updated === kept.id && changed?.text === "kept, changed" && changed.version === 2 && changed.about.join() === "New", "the update landed at the next version");
+      expect((await store.history(a, kept.id, 10))[0]?.text === "kept", "an update through apply keeps the earlier text");
+      expect(removed === gone.id && (await store.get(a, gone.id)) === null, "the removed entry is gone");
+      expect(missing.every(id => id === null), "a change to an entry that is not there answers null");
+      expect((await store.list(a, { limit: 10 })).length === 2, "nothing else was written");
+    } },
+    { name: "apply writes nothing when the scope was cleared or changed since the capture began", async run() {
+      const store = await make();
+      const { id } = await store.add(a, { text: "one", about: [] });
+      const began = await store.state(a);
+      const changes = [{ op: "add" as const, text: "late", about: [] }, { op: "remove" as const, id }];
+      await store.add(a, { text: "meanwhile", about: [] });
+      expect((await store.apply(a, { capture: "contract:1", ...began, changes })) === "conflict", "a scope that changed answers \"conflict\"");
+      expect((await store.list(a, { limit: 10 })).length === 2 && (await store.get(a, id)) !== null, "nothing of it was written");
+      const later = await store.state(a);
+      await store.clear(a);
+      expect((await store.apply(a, { capture: "contract:2", ...later, changes })) === "stale", "a scope that was cleared answers \"stale\"");
+      expect((await store.list(a, { limit: 10 })).length === 0, "nothing was written after the clear");
+      const both = await Promise.all(["contract:3", "contract:4"].map(async capture => store.apply(a, { capture, ...(await store.state(a)), changes: [{ op: "add", text: capture, about: [] }] })));
+      expect(both.filter(result => result === "conflict").length <= 1 && (await store.list(a, { limit: 10 })).length === both.filter(Array.isArray).length, "what two captures at once report is what was written");
+    } },
+    { name: "a capture applied twice lands once and answers the same", async run() {
+      const store = await make();
+      const batch = { capture: "contract:1", ...(await store.state(a)), changes: [{ op: "add" as const, text: "once", about: [] }] };
+      const first = await store.apply(a, batch), second = await store.apply(a, batch);
+      expect(Array.isArray(first) && Array.isArray(second) && first[0] === second[0], "the second time answers the first answer");
+      expect((await store.list(a, { limit: 10 })).length === 1, "the entry was added once");
+      expect((await store.apply(b, { ...batch, ...(await store.state(b)) })) !== "conflict" && (await store.list(b, { limit: 10 })).length === 1, "another scope has its own captures");
+      await store.clear(a);
+      expect((await store.apply(a, batch)) === "stale" && (await store.list(a, { limit: 10 })).length === 0, "after a clear the same capture is stale");
+    } },
+  ];
+}
+
+/** What every vector index must do. `make` answers an index with nothing in it. */
+export function vectorIndexContract(make: () => VectorIndex | Promise<VectorIndex>): { name: string; run: () => Promise<void> }[] {
+  const a = "contract:a", b = "contract:b";
+  return [
+    { name: "search answers the closest vectors of the scope and the model, best first", async run() {
+      const index = await make();
+      await index.upsert(a, "east", [1, 0], "m1");
+      await index.upsert(a, "north", [0, 1], "m1");
+      await index.upsert(a, "old", [1, 0], "m0");
+      await index.upsert(b, "elsewhere", [1, 0], "m1");
+      const hits = await index.search(a, [0.9, 0.1], "m1", 10);
+      expect(hits.map(hit => hit.id).join() === "east,north", "only the scope's vectors of that model, closest first");
+      expect(hits[0]!.score > hits[1]!.score, "a closer vector scores higher");
+      expect((await index.search(a, [1, 0], "m1", 1)).length === 1, "the limit is kept");
+    } },
+    { name: "upsert replaces, remove and clear delete", async run() {
+      const index = await make();
+      await index.upsert(a, "one", [1, 0], "m1");
+      await index.upsert(a, "one", [0, 1], "m1");
+      await index.upsert(a, "two", [1, 0], "m1");
+      await index.upsert(b, "three", [1, 0], "m1");
+      expect((await index.search(a, [0, 1], "m1", 10))[0]?.id === "one" && (await index.search(a, [0, 1], "m1", 10)).length === 2, "an ID holds one vector, the last one");
+      await index.remove(a, "two");
+      expect((await index.search(a, [1, 0], "m1", 10)).map(hit => hit.id).join() === "one", "a removed vector is not found");
+      await index.clear(a);
+      expect((await index.search(a, [1, 0], "m1", 10)).length === 0, "a cleared scope has no vectors");
+      expect((await index.search(b, [1, 0], "m1", 10)).length === 1, "another scope keeps its own");
+    } },
+  ];
+}

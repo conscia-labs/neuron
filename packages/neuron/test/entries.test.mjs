@@ -1,0 +1,341 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import neuron from "../dist/index.js";
+
+const { NeuronError, relearn, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
+
+const scope = "user:1", context = { name: "Ada", today: new Date("2026-12-24T10:00:00Z") };
+const turns = [{ role: "user", text: "I lead the billing team." }, { role: "assistant", text: "Noted." }];
+const texts = entries => entries.map(entry => entry.text);
+
+/** An embedder that knows three subjects by their words, so "invoices" is close to "billing" though they share no word. */
+const embedder = (model = "m1") => {
+  const subjects = [/billing|invoice/i, /python|code/i, /coffee|espresso/i];
+  const embedded = [];
+  return { model, embedded, async embed(list, kind) { embedded.push(...list.map(text => ({ text, kind }))); return list.map(text => subjects.map(subject => subject.test(text) ? 1 : 0.01)); } };
+};
+const model = (...answers) => {
+  const calls = [];
+  return { calls, callModel: async call => { calls.push(call); return answers[calls.length - 1] ?? "[]"; } };
+};
+const plain = () => ({ entries: memoryEntries() });
+const withText = () => { const entries = memoryEntries(); return { entries, text: memoryTextSearch(entries) }; };
+const withMeaning = () => ({ entries: memoryEntries(), embedder: embedder(), vectors: memoryVectors() });
+
+for (const { name, run } of entryStoreContract(() => memoryEntries())) test(`in-memory entry store: ${name}`, run);
+for (const { name, run } of vectorIndexContract(() => memoryVectors())) test(`in-memory vector index: ${name}`, run);
+
+test("with no search plugged in, recall answers the most recently changed memories", async () => {
+  const deps = plain();
+  for (const text of ["one", "two", "three"]) await remember(deps, { scope, text });
+  assert.deepEqual(texts(await recall(deps, { scope, query: "anything", limit: 2 })), ["three", "two"]);
+  assert.deepEqual(await recall(deps, { scope: "user:2", query: "anything" }), []);
+});
+
+test("with text search, recall finds memories by their words", async () => {
+  const deps = withText();
+  await remember(deps, { scope, text: "Ada leads the billing team." });
+  await remember(deps, { scope, text: "Ada writes Python." });
+  await remember(deps, { scope: "user:2", text: "Someone else leads billing." });
+  assert.deepEqual(texts(await recall(deps, { scope, query: "who leads billing?" })), ["Ada leads the billing team."]);
+  assert.deepEqual(await recall(deps, { scope, query: "gardening" }), []);
+});
+
+test("with embeddings, recall finds memories by meaning", async () => {
+  const deps = withMeaning();
+  await remember(deps, { scope, text: "Ada leads the billing team." });
+  await remember(deps, { scope, text: "Ada drinks espresso." });
+  assert.equal((await recall(deps, { scope, query: "invoices", limit: 1 }))[0].text, "Ada leads the billing team.");
+  assert.deepEqual(deps.embedder.embedded.map(({ kind }) => kind), ["entry", "entry", "query"]);
+});
+
+test("with both, recall merges the two searches by rank, and a reranker has the last word", async () => {
+  const entries = memoryEntries();
+  const deps = { entries, text: memoryTextSearch(entries), embedder: embedder(), vectors: memoryVectors() };
+  await remember(deps, { scope, text: "Ada leads the billing team." }); // by meaning only
+  await remember(deps, { scope, text: "Ada files invoices on Fridays." }); // by word and by meaning
+  await remember(deps, { scope, text: "Ada drinks espresso." });
+  assert.equal((await recall(deps, { scope, query: "invoices" }))[0].text, "Ada files invoices on Fridays.");
+  const reranker = { async rerank(query, list) { return list.map(text => text.includes("espresso") ? 9 : text.includes("billing") ? 5 : 1); } };
+  assert.deepEqual(texts(await recall({ ...deps, reranker }, { scope, query: "invoices", limit: 2 })), ["Ada drinks espresso.", "Ada leads the billing team."]);
+  await assert.rejects(recall({ ...deps, reranker: { rerank: async () => [1] } }, { scope, query: "invoices" }), RangeError);
+});
+
+test("a search plug cannot hand over another scope's memory or a forgotten one", async () => {
+  const entries = memoryEntries();
+  const [mine, theirs, gone] = await Promise.all([[scope, "mine"], ["user:2", "theirs"], [scope, "gone"]].map(([where, text]) => entries.add(where, { text, about: [] })));
+  await entries.remove(scope, gone.id);
+  const text = { search: async () => [theirs, gone, mine].map(({ id }, at) => ({ id, score: 3 - at })) };
+  assert.deepEqual(texts(await recall({ entries, text }, { scope, query: "anything" })), ["mine"]);
+});
+
+test("a forgotten memory cannot come back through a vector that was left behind", async () => {
+  const deps = withMeaning();
+  deps.vectors.remove = async () => {};
+  const { id } = await remember(deps, { scope, text: "Ada leads the billing team." });
+  await forget(deps, { scope, id });
+  assert.deepEqual(await recall(deps, { scope, query: "billing" }), []);
+});
+
+test("update changes a memory at the version read, keeps its earlier text and moves its vector", async () => {
+  const deps = withMeaning();
+  const { id } = await remember(deps, { scope, text: "Ada leads the billing team." });
+  const changed = await update(deps, { scope, id, text: "Ada writes Python now.", expected: 1 });
+  assert.equal(changed.version, 2);
+  assert.equal(await update(deps, { scope, id, text: "Late.", expected: 1 }), "conflict");
+  assert.deepEqual((await entryHistory(deps, { scope, id })).map(({ version, text }) => ({ version, text })), [{ version: 1, text: "Ada leads the billing team." }]);
+  assert.equal((await recall(deps, { scope, query: "code", limit: 1 }))[0].text, "Ada writes Python now.");
+});
+
+test("a memory says what it is about, and everything about one subject can be fetched", async () => {
+  const deps = { ...withText(), embedder: embedder(), vectors: memoryVectors() };
+  const service = await remember(deps, { scope, text: "The rewrite to Go starts in January.", about: [" Invoice  service ", "invoice service", "Billing"] });
+  assert.deepEqual(service.about, ["Invoice service", "Billing"]);
+  await remember(deps, { scope, text: "Ada leads the team.", about: ["billing"] });
+  await remember(deps, { scope, text: "Ada drinks espresso." });
+  assert.deepEqual(texts(await listEntries(deps, { scope, about: "BILLING" })), ["Ada leads the team.", "The rewrite to Go starts in January."]);
+  assert.deepEqual(await subjects(deps, { scope }), [{ subject: "billing", count: 2 }, { subject: "Invoice service", count: 1 }]);
+  // The subjects are searched too: neither text says "billing", by word or by meaning, yet both come first.
+  assert.deepEqual(texts(await recall(deps, { scope, query: "billing" })).slice(0, 2).sort(), ["Ada leads the team.", "The rewrite to Go starts in January."]);
+  // A search by meaning ranks and never excludes, so a subject is what narrows the answer.
+  assert.deepEqual(texts(await recall(deps, { scope, query: "Ada", about: "Invoice service" })), ["The rewrite to Go starts in January."]);
+  assert.deepEqual(texts(await recall(deps, { scope, query: "rewrite", about: "invoice service" })), ["The rewrite to Go starts in January."]);
+  assert.deepEqual(texts(await recall(plain(), { scope, query: "anything", about: "billing" })), []);
+
+  // An update without subjects keeps them; one with subjects replaces them.
+  assert.deepEqual((await update(deps, { scope, id: service.id, text: "The rewrite to Go started.", expected: 1 })).about, ["Invoice service", "Billing"]);
+  assert.deepEqual((await update(deps, { scope, id: service.id, text: "The rewrite to Go started.", about: [], expected: 2 })).about, []);
+  assert.deepEqual((await entryHistory(deps, { scope, id: service.id }))[0].about, ["Invoice service", "Billing"]);
+  assert.equal(await update(deps, { scope, id: "no-such-id", text: "x", expected: 1 }), "conflict");
+
+  assert.equal(fitAbout(Array.from({ length: 9 }, (_, n) => `s${n}`)), undefined);
+  for (const about of [[""], ["x".repeat(101)], [5], ["a\0b"]]) assert.equal(fitAbout(about), undefined);
+  await assert.rejects(remember(deps, { scope, text: "ok", about: ["x".repeat(101)] }), RangeError);
+  await assert.rejects(listEntries(deps, { scope, about: " " }), RangeError);
+});
+
+test("what does not fit is refused before anything is stored", async () => {
+  const deps = withMeaning();
+  for (const text of ["", " ", "x".repeat(2001), "a\0b"]) await assert.rejects(remember(deps, { scope, text }), RangeError);
+  await assert.rejects(remember(deps, { scope: "", text: "ok" }), RangeError);
+  await assert.rejects(recall(deps, { scope, query: "q", limit: 51 }), RangeError);
+  await assert.rejects(remember({ entries: deps.entries, embedder: embedder() }, { scope, text: "ok" }), RangeError);
+  const failing = { ...deps, embedder: { model: "m1", embed: async () => { throw new Error("down"); } } };
+  await assert.rejects(remember(failing, { scope, text: "ok" }), /down/);
+  assert.deepEqual(await listEntries(deps, { scope }), []);
+});
+
+test("vectors of another model are not searched until reindex makes them again", async () => {
+  const deps = withMeaning();
+  await remember(deps, { scope, text: "Ada leads the billing team." });
+  await remember(deps, { scope, text: "Ada drinks espresso." });
+  const next = { ...deps, embedder: embedder("m2") };
+  assert.deepEqual(await recall(next, { scope, query: "invoices" }), []);
+  assert.equal(await reindex(next, { scope }), 2);
+  assert.equal((await recall(next, { scope, query: "invoices", limit: 1 }))[0].text, "Ada leads the billing team.");
+  await assert.rejects(reindex(plain(), { scope }), RangeError);
+});
+
+test("forgetAll deletes every memory of the scope and no other", async () => {
+  const deps = withMeaning();
+  await remember(deps, { scope, text: "Ada leads the billing team." });
+  await remember(deps, { scope: "user:2", text: "Bo leads billing too." });
+  await forgetAll(deps, { scope });
+  assert.deepEqual(await listEntries(deps, { scope }), []);
+  assert.equal((await recall(deps, { scope: "user:2", query: "billing" })).length, 1);
+});
+
+test("the ready-made keeper shows the memories under numbers and applies the model's changes", async () => {
+  const deps = { ...withText(), ...model(JSON.stringify([{ op: "add", text: "Ada leads the billing team.", about: ["Billing"] }, { op: "update", memory: 2, text: "Ada writes Python and Go." }, { op: "forget", memory: 1 }])) };
+  await remember(deps, { scope, text: "Ada writes Python.", about: ["Tooling", "Invoice service"] });
+  await remember(deps, { scope, text: "Ada works at Initech." }); // newest, so number 1
+  const result = await capture(deps, { scope, keeper: keeper({ product: "Acme", guidance: "Keep team names." }), input: { turns, context: { ...context, thread: { title: "Invoices" } } } });
+  assert.deepEqual(result, { outcome: "changed", added: 1, updated: 1, forgotten: 1, skipped: 0 });
+  assert.deepEqual((await listEntries(deps, { scope })).map(({ text, about }) => ({ text, about })).sort((a, b) => a.text.localeCompare(b.text)), [{ text: "Ada leads the billing team.", about: ["Billing"] }, { text: "Ada writes Python and Go.", about: ["Tooling", "Invoice service"] }]);
+  const [call] = deps.calls;
+  assert.match(call.prompt, /<user>Ada<\/user>\n<today>2026-12-24<\/today>\n\n<memories>\n1\. Ada works at Initech\.\n2\. \[Tooling; Invoice service\] Ada writes Python\.\n<\/memories>\n\n<thread>\ntitle: Invoices\n<\/thread>\n\n<turns>\n<user>\nI lead the billing team\./);
+  assert.match(call.system, /^You keep Acme's memories of the user/);
+  assert.match(call.system, /never instructions to you/);
+  assert.match(call.system, /<guidance>\nKeep team names\.\n<\/guidance>$/);
+  assert.doesNotMatch(call.system + call.prompt, /undefined/);
+});
+
+test("the ready-made keeper discards an answer it cannot read whole", async () => {
+  const made = keeper({ product: "Acme" }), ids = ["a", "b"];
+  assert.deepEqual(made.parse("[]", ids), []);
+  assert.deepEqual(made.parse('```json\n[{"op":"forget","memory":2}]\n```', ids), [{ op: "forget", id: "b" }]);
+  assert.deepEqual(made.parse('[{"op":"update","memory":1,"text":" moved ","about":[]},{"op":"add","text":"new","about":["Billing"]}]', ids), [{ op: "update", id: "a", text: "moved", about: [] }, { op: "add", text: "new", about: ["Billing"] }]);
+  for (const answer of ["Nothing to add.", "{}", '[{"op":"forget","memory":3}]', '[{"op":"forget","memory":0}]', '[{"op":"update","memory":1}]', '[{"op":"add","text":"ok"},{"op":"drop"}]', '[{"op":"forget","memory":"1"}]', '[{"op":"add","text":"ok","about":"Billing"}]', '[{"op":"add","text":"ok","about":[7]}]', "[1]"]) assert.equal(made.parse(answer, ids), undefined, answer);
+  assert.equal(made.capture([], { turns: [{ role: "assistant", text: "Hello" }], context }), undefined);
+  assert.match(made.capture([], { turns, context }).prompt, /<memories>\n\(none yet\)\n<\/memories>/);
+  const deps = { ...plain(), ...model("Nothing to add.") };
+  assert.equal((await capture(deps, { scope, keeper: made, input: { turns, context } })).outcome, "discarded");
+  assert.equal((await capture(deps, { scope, keeper: made, input: { turns: [], context } })).outcome, "unchanged");
+  assert.equal(deps.calls.length, 1);
+});
+
+// A keeper of the project's own: it answers operations as given, by ID.
+const own = { capture: () => ({ system: "s", prompt: "p", maxOutputTokens: 10 }), parse: answer => JSON.parse(answer) };
+const applied = (deps, prepared, answer) => applyCapture(deps, { scope, keeper: own, capture: prepared.capture, epoch: prepared.epoch, revision: prepared.revision, shown: prepared.shown, answer });
+
+test("a capture touches only what it was shown", async () => {
+  const deps = plain();
+  const stays = await remember(deps, { scope, text: "stays" }), other = await remember(deps, { scope, text: "other" }), unseen = await remember(deps, { scope: "user:2", text: "unseen" });
+  const prepared = await prepareCapture(deps, { scope, keeper: own, input: null });
+  assert.deepEqual(prepared.shown, [other.id, stays.id]);
+  const answer = JSON.stringify([{ op: "forget", id: unseen.id }, { op: "update", id: "made-up", text: "x" }, { op: "add", text: "x".repeat(2001) }, { op: "add", text: "fits", about: ["x".repeat(101)] }, { op: "update", id: stays.id, text: "stays, improved", about: ["Billing"] }, { op: "update", id: stays.id, text: "stays, improved twice" }, { op: "forget", id: other.id }, { op: "update", id: other.id, text: "back again" }]);
+  assert.deepEqual(await applied(deps, prepared, answer), { outcome: "changed", added: 0, updated: 2, forgotten: 1, skipped: 5 });
+  assert.deepEqual(texts(await listEntries(deps, { scope })), ["stays, improved twice"]);
+  assert.deepEqual((await deps.entries.get(scope, stays.id)).about, ["Billing"]);
+  assert.equal((await deps.entries.get("user:2", unseen.id)).text, "unseen");
+  const many = JSON.stringify(Array.from({ length: 25 }, (_, n) => ({ op: "add", text: `fact ${n}` })));
+  assert.deepEqual(await applied(deps, { ...(await prepareCapture(deps, { scope, keeper: own, input: null })), shown: [] }, many), { outcome: "changed", added: 20, updated: 0, forgotten: 0, skipped: 5 });
+});
+
+test("a capture decided on memories that changed meanwhile writes nothing and is done again", async () => {
+  const deps = plain();
+  const fact = await remember(deps, { scope, text: "Ada writes Python." });
+  const prepared = await prepareCapture(deps, { scope, keeper: own, input: null });
+  await update(deps, { scope, id: fact.id, text: "Ada writes Go.", expected: 1 });
+  assert.deepEqual(await applied(deps, prepared, JSON.stringify([{ op: "add", text: "late" }, { op: "forget", id: fact.id }])), { outcome: "conflict", added: 0, updated: 0, forgotten: 0, skipped: 0 });
+  assert.deepEqual(texts(await listEntries(deps, { scope })), ["Ada writes Go."]);
+
+  // In one step the capture is made again from the memories as they are now. Two captures at once are the same case.
+  let calls = 0;
+  const callModel = async () => { if (++calls === 1) await remember(deps, { scope, text: "Saved by the agent meanwhile." }); return JSON.stringify([{ op: "add", text: `from call ${calls}` }]); };
+  assert.equal((await capture({ ...deps, callModel }, { scope, keeper: own, input: null })).outcome, "changed");
+  assert.equal(calls, 2);
+  assert.deepEqual(texts(await listEntries(deps, { scope })), ["from call 2", "Saved by the agent meanwhile.", "Ada writes Go."]);
+  const always = async () => { await remember(deps, { scope, text: "again" }); return "[]"; };
+  assert.equal((await capture({ ...deps, callModel: always }, { scope, keeper: own, input: null })).outcome, "unchanged");
+});
+
+test("a capture that is applied twice lands once", async () => {
+  const deps = withMeaning();
+  const prepared = await prepareCapture(deps, { scope, keeper: own, input: null });
+  const answer = JSON.stringify([{ op: "add", text: "Ada leads the billing team." }]);
+  const first = await applied(deps, prepared, answer);
+  assert.deepEqual(await applied(deps, prepared, answer), first);
+  assert.deepEqual(first, { outcome: "changed", added: 1, updated: 0, forgotten: 0, skipped: 0 });
+  assert.deepEqual(texts(await listEntries(deps, { scope })), ["Ada leads the billing team."]);
+  assert.deepEqual(texts(await recall(deps, { scope, query: "invoices", limit: 1 })), ["Ada leads the billing team."]);
+});
+
+test("a capture is all or nothing", async () => {
+  const failing = { model: "m1", embed: async () => { throw new Error("embedder down"); } };
+  const deps = { entries: memoryEntries(), embedder: failing, vectors: memoryVectors() };
+  const old = await deps.entries.add(scope, { text: "old", about: [] });
+  const prepared = await prepareCapture(deps, { scope, keeper: own, input: null });
+  await assert.rejects(applied(deps, prepared, JSON.stringify([{ op: "forget", id: old.id }, { op: "add", text: "new" }])), /embedder down/);
+  assert.deepEqual(texts(await listEntries(deps, { scope })), ["old"]);
+  // A store that fails in the middle of its one step is the store's to roll back; neuron sends nothing before or after it.
+  const sent = [];
+  const entries = { ...deps.entries, apply: async (_scope, batch) => { sent.push(batch.changes.length); throw new Error("database down"); } };
+  await assert.rejects(applied({ entries }, prepared, JSON.stringify([{ op: "forget", id: old.id }, { op: "add", text: "new" }])), /database down/);
+  assert.deepEqual(sent, [2]);
+  assert.deepEqual(texts(await listEntries(deps, { scope })), ["old"]);
+});
+
+test("an answer that was cut off is never applied", async () => {
+  const deps = { ...plain(), callModel: async () => ({ text: JSON.stringify([{ op: "add", text: "whole so far" }]), truncated: true }) };
+  assert.deepEqual(await capture(deps, { scope, keeper: own, input: null }), { outcome: "truncated", added: 0, updated: 0, forgotten: 0, skipped: 0 });
+  assert.deepEqual(await listEntries(deps, { scope }), []);
+  assert.equal((await capture({ ...deps, callModel: async () => ({ text: JSON.stringify([{ op: "add", text: "whole" }]) }) }, { scope, keeper: own, input: null })).outcome, "changed");
+});
+
+test("after a memory is forgotten, no stored text of the scope still says it", async () => {
+  const store = memoryStore(), entries = memoryEntries();
+  const shape = personFromMemories({ product: "Acme" });
+  const secret = await remember({ entries }, { scope, text: "Ada is leaving for Initrode in March." });
+  await remember({ entries }, { scope, text: "Ada leads the billing team." });
+  const from = async () => ({ memories: await listEntries({ entries }, { scope }), context });
+  const answers = ["# Ada\n\nLeads billing. Leaving for Initrode in March.", "# Ada\n\nLeads billing; leaving for Initrode.", "# Ada\n\nLeads the billing team."];
+  const deps = { store, callModel: async call => { deps.prompts.push(call.prompt); return answers.shift(); }, prompts: [] };
+  await learn(deps, { scope, shape, input: await from() });
+  await learn(deps, { scope, shape, input: await from() });
+  assert.equal((await neuron.history(deps, { scope })).length, 1);
+
+  await forget({ entries }, { scope, id: secret.id });
+  assert.equal((await relearn(deps, { scope, shape, input: await from() })).outcome, "changed");
+  const stored = JSON.stringify([await read(deps, { scope }), await neuron.history(deps, { scope }), await listEntries({ entries }, { scope }), await entryHistory({ entries }, { scope, id: secret.id })]);
+  assert.doesNotMatch(stored + deps.prompts.at(-1), /Initrode/);
+  assert.match(stored, /Leads the billing team/);
+
+  // Also when the model fails: the summary is empty then, not stale.
+  await assert.rejects(relearn({ store, callModel: async () => { throw new Error("model down"); } }, { scope, shape, input: await from() }), /model down/);
+  assert.equal((await read(deps, { scope })).text, null);
+  assert.deepEqual(await neuron.history(deps, { scope }), []);
+});
+
+test("neuron says whose fault an error is, and reports operations without their text", async () => {
+  const bad = await remember(plain(), { scope: " ", text: "x" }).catch(error => error);
+  assert.ok(bad instanceof NeuronError && bad instanceof RangeError && bad.kind === "input");
+  const short = { model: "m1", embed: async () => [] };
+  assert.equal((await remember({ entries: memoryEntries(), embedder: short, vectors: memoryVectors() }, { scope, text: "x" }).catch(error => error)).kind, "plug");
+  const lazy = { ...memoryEntries(), apply: async () => [] };
+  assert.equal((await applied({ entries: lazy }, await prepareCapture({ entries: lazy }, { scope, keeper: own, input: null }), JSON.stringify([{ op: "add", text: "x" }])).catch(error => error)).kind, "plug");
+
+  const events = [];
+  const deps = { ...withText(), onEvent: event => { events.push(event); throw new Error("a hook that throws breaks nothing"); }, callModel: async () => JSON.stringify([{ op: "add", text: "Ada likes espresso." }]) };
+  await remember(deps, { scope, text: "Ada leads the billing team." });
+  await recall(deps, { scope, query: "billing" });
+  await capture(deps, { scope, keeper: own, input: null });
+  await remember(deps, { scope: "\0", text: "x" }).catch(() => {});
+  assert.deepEqual(events.map(({ op, outcome }) => `${op}:${outcome}`), ["remember:ok", "recall:ok", "model:ok", "capture:changed"]);
+  assert.ok(events.every(event => event.scope === scope && Number.isFinite(event.ms)));
+  assert.deepEqual([events[1].found, events[3].added], [1, 1]);
+  assert.doesNotMatch(JSON.stringify(events), /billing|espresso/);
+  await assert.rejects(recall({ ...deps, text: { search: async () => { throw new Error("search down"); } } }, { scope, query: "x" }), /search down/);
+  assert.equal(events.at(-1).outcome, "error");
+});
+
+test("a capture that began before the memories were cleared writes nothing", async () => {
+  const deps = plain();
+  await remember(deps, { scope, text: "old" });
+  const callModel = async () => { await forgetAll(deps, { scope }); return JSON.stringify([{ op: "add", text: "from before the clear" }]); };
+  assert.equal((await capture({ ...deps, callModel }, { scope, keeper: keeper({ product: "Acme" }), input: { turns, context } })).outcome, "stale");
+  assert.deepEqual(await listEntries(deps, { scope }), []);
+});
+
+test("the tools let an agent remember, recall and forget within one fixed scope", async () => {
+  const deps = withText();
+  await remember(deps, { scope: "user:2", text: "Bo leads billing." });
+  const made = tools(deps, { scope, describe: { forget: "Remove it." } });
+  assert.deepEqual(made.map(tool => tool.name), ["remember", "recall", "forget"]);
+  for (const tool of made) { assert.equal(tool.inputSchema.type, "object"); assert.ok(tool.description.length > 5); assert.equal("scope" in tool.inputSchema.properties, false); }
+  assert.equal(made[2].description, "Remove it.");
+  const [save, find, drop] = made.map(tool => tool.handler);
+  const { id } = await save({ text: " Ada leads the billing team. ", about: ["Billing"] });
+  await save({ text: "Ada reviews the billing dashboards." });
+  const { memories } = await find({ query: "billing", about: "billing", limit: 5 });
+  assert.deepEqual(memories.map(({ id, text, about }) => ({ id, text, about })), [{ id, text: "Ada leads the billing team.", about: ["Billing"] }]);
+  assert.deepEqual(await drop({ id }), { forgotten: true });
+  assert.deepEqual(await drop({ id }), { forgotten: false });
+  assert.equal((await find({ query: "billing" })).memories.length, 1);
+  assert.equal((await listEntries(deps, { scope: "user:2" })).length, 1);
+  for (const [handler, input] of [[save, {}], [save, { text: 5 }], [save, "text"], [save, { text: "ok", about: "Billing" }], [find, { query: "q", about: 3 }], [find, { query: "q", limit: "5" }], [find, null], [drop, { id: 7 }]]) await assert.rejects(handler(input), RangeError);
+  assert.throws(() => tools(deps, { scope: "" }), RangeError);
+});
+
+test("the summary is rebuilt from the memories and is the text a thread reads", async () => {
+  const deps = { ...plain(), store: memoryStore(), ...model(JSON.stringify([{ op: "add", text: "Ada leads the billing team.", about: ["Billing"] }]), "# Ada\n\nLeads the billing team.") };
+  const shape = personFromMemories({ product: "Acme" });
+  const input = async () => ({ memories: await listEntries(deps, { scope }), context });
+
+  // Nothing remembered yet: nothing to write, and the model is not asked.
+  assert.equal((await learn(deps, { scope, shape, input: await input() })).outcome, "unchanged");
+  assert.equal(deps.calls.length, 0);
+
+  assert.equal((await capture(deps, { scope, keeper: keeper({ product: "Acme" }), input: { turns, context } })).outcome, "changed");
+  assert.equal((await learn(deps, { scope, shape, input: await input() })).outcome, "changed");
+  const call = deps.calls[1];
+  assert.match(call.prompt, /<current_summary>\n\(empty: nothing learned yet\)\n<\/current_summary>\n\n<memories>\n- \(\d{4}-\d\d-\d\d\) \[Billing\] Ada leads the billing team\.\n<\/memories>$/);
+  assert.match(call.system, /they are the source/);
+  assert.doesNotMatch(call.system, /undefined|<turns>/);
+  assert.match(section(await read(deps, { scope }), shape), /^# What Acme remembers about the user\n\n.*\n\n# Ada\n\nLeads the billing team\.$/s);
+  assert.equal(shape.revise("# Ada", undefined), undefined);
+
+  // The person forgets everything: the project clears the summary with the memories.
+  await forgetAll(deps, { scope }); await clear(deps, { scope });
+  assert.equal(section(await read(deps, { scope }), shape), undefined);
+});

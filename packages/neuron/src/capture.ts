@@ -1,0 +1,113 @@
+import { ENTRY_LIMITS, checkId, embed, embedded, fitAbout, meaning, recall, type Change, type Entry, type EntryDeps } from "./entries";
+import { checkPlug, checkScope, observed, storable } from "./text";
+import { whole, type Answer, type Call, type CallModel } from "./types";
+
+/** One change a capture makes to the memories. `id` is an entry the keeper was shown. An update without `about` leaves the subjects as they were. */
+export type Operation = { op: "add"; text: string; about?: string[] } | { op: "update"; id: string; text: string; about?: string[] } | { op: "forget"; id: string };
+
+/**
+ * One way of turning new material into memories. Like a `Shape`, it holds everything the core does not: what the model is
+ * asked and how its answer is read. `Input` is whatever the keeper learns from: turns, a document, a note.
+ */
+export type Keeper<Input = unknown> = {
+  /** The call that captures from `input`, given the memories there are now. Undefined when the input holds nothing to capture. */
+  capture(entries: Entry[], input: Input): Call | undefined;
+  /** Reads the model's answer. `ids` are the entries the call was built from, in the same order. Undefined for an answer to discard. */
+  parse(answer: string, ids: string[]): Operation[] | undefined;
+};
+
+/**
+ * A capture ready for the model call, with what `applyCapture` needs afterwards: its own ID, the state of the scope the call
+ * was built from, and the entries the keeper was shown.
+ */
+export type PreparedCapture = Call & { capture: string; epoch: number; revision: number; shown: string[] };
+
+/**
+ * What became of a capture:
+ * - "changed" or "unchanged": applied, all of it or nothing to apply.
+ * - "discarded": the keeper could not read the answer. "truncated": the answer was cut off.
+ * - "stale": the memories were cleared meanwhile, so nothing captured before the clear is written.
+ * - "conflict": a memory of the scope changed meanwhile, so the keeper decided on memories that are no longer so. Capture again.
+ * `skipped` counts operations that were left out: a text or subjects that do not fit, an entry the keeper was not shown, or
+ * one past the limit.
+ */
+export type Captured = { outcome: "changed" | "unchanged" | "discarded" | "truncated" | "stale" | "conflict"; added: number; updated: number; forgotten: number; skipped: number };
+
+/** How many memories a keeper is shown, and how many operations one capture may make. */
+export const CAPTURE_LIMITS = { shown: 200, operations: 20 } as const;
+
+type Capture<Input> = { scope: string; keeper: Keeper<Input>; input: Input; query?: string };
+const nothing = { added: 0, updated: 0, forgotten: 0, skipped: 0 };
+
+/**
+ * First half of a capture: the keeper's call from the memories as they are now. The keeper sees all of them while they are
+ * few. Past that it sees the ones `query` recalls, or the most recently changed when there is no query.
+ */
+export async function prepareCapture<Input>(deps: EntryDeps, { scope, keeper, input, query }: Capture<Input>): Promise<PreparedCapture | undefined> {
+  checkScope(scope);
+  // The state is read before the memories, so a change between the two reads is caught when the capture is applied.
+  const state = await deps.entries.state(scope);
+  const all = await deps.entries.list(scope, { limit: CAPTURE_LIMITS.shown + 1 });
+  const entries = all.length > CAPTURE_LIMITS.shown && query ? await recall(deps, { scope, query, limit: ENTRY_LIMITS.recallMax }) : all.slice(0, CAPTURE_LIMITS.shown);
+  const call = keeper.capture(entries, input);
+  return call && { ...call, capture: crypto.randomUUID(), ...state, shown: entries.map(({ id }) => id) };
+}
+
+/**
+ * Second half: applies what the keeper makes of the model's answer, as one step in the store. Only entries the keeper was
+ * shown are touched, and nothing is written when the scope changed since the call was built. Applying the same capture
+ * twice changes nothing the second time and answers the same.
+ */
+export async function applyCapture<Input>(deps: EntryDeps, { scope, keeper, capture, epoch, revision, shown, answer }: { scope: string; keeper: Keeper<Input>; capture: string; epoch: number; revision: number; shown: string[]; answer: Answer }): Promise<Captured> {
+  checkScope(scope); checkId(capture);
+  const by = meaning(deps);
+  return observed(deps, "capture", scope, async (): Promise<Captured> => {
+    if ((await deps.entries.state(scope)).epoch !== epoch) return { ...nothing, outcome: "stale" };
+    const { text, truncated } = whole(answer);
+    if (truncated) return { ...nothing, outcome: "truncated" };
+    const operations = keeper.parse(text, shown);
+    if (!operations) return { ...nothing, outcome: "discarded" };
+
+    const open = new Set(shown), changes: Change[] = [];
+    for (const [at, operation] of operations.entries()) {
+      if (at >= CAPTURE_LIMITS.operations || (operation.op !== "add" && !open.has(operation.id))) continue;
+      if (operation.op === "forget") { changes.push({ op: "remove", id: operation.id }); open.delete(operation.id); continue; }
+      if (!storable(operation.text, ENTRY_LIMITS.text)) continue;
+      // An update that names no subjects keeps them: those an earlier change of this capture gave the entry, else those it has.
+      const earlier = operation.op === "update" ? changes.filter(change => change.op === "update" && change.id === operation.id).at(-1) : undefined;
+      const about = operation.about ? fitAbout(operation.about) : operation.op === "add" ? [] : earlier?.op === "update" ? earlier.about : (await deps.entries.get(scope, operation.id))?.about;
+      if (about) changes.push({ ...operation, about });
+    }
+    const skipped = operations.length - changes.length;
+    if (!changes.length) return { ...nothing, skipped, outcome: "unchanged" };
+
+    // Every vector is made before anything is stored, so a failing embedder leaves nothing half done.
+    const written = changes.filter(change => change.op !== "remove");
+    const vectors = by && written.length ? await embed(by.embedder, written.map(change => embedded(change.text, change.about)), "entry") : [];
+    const applied = await deps.entries.apply(scope, { capture, epoch, revision, changes });
+    if (applied === "stale" || applied === "conflict") return { ...nothing, outcome: applied };
+    checkPlug(applied.length === changes.length, "the entry store answers one ID per change");
+
+    const result = { ...nothing, skipped };
+    for (const [at, change] of changes.entries()) {
+      const id = applied[at];
+      if (!id) { result.skipped++; continue; }
+      if (change.op === "remove") { result.forgotten++; await by?.vectors.remove(scope, id); continue; }
+      if (change.op === "add") result.added++; else result.updated++;
+      await by?.vectors.upsert(scope, id, vectors[written.indexOf(change)]!, by.embedder.model);
+    }
+    return { ...result, outcome: result.added + result.updated + result.forgotten ? "changed" : "unchanged" };
+  }, ({ outcome, added, updated, forgotten, skipped }) => ({ outcome, added, updated, forgotten, skipped }));
+}
+
+/** Both halves around the model call, once more when a memory changed meanwhile. */
+export async function capture<Input>(deps: EntryDeps & { callModel: CallModel }, input: Capture<Input> & { signal?: AbortSignal }): Promise<Captured> {
+  for (let attempt = 1; ; attempt++) {
+    const prepared = await prepareCapture(deps, input);
+    if (!prepared) return { ...nothing, outcome: "unchanged" };
+    const { capture: id, epoch, revision, shown, ...call } = prepared;
+    const answer = await observed(deps, "model", input.scope, () => deps.callModel(input.signal ? { ...call, signal: input.signal } : call));
+    const result = await applyCapture(deps, { scope: input.scope, keeper: input.keeper, capture: id, epoch, revision, shown, answer });
+    if (result.outcome !== "conflict" || attempt === 2) return result;
+  }
+}
