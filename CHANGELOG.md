@@ -5,6 +5,12 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- `recallAcross` recalls over several scopes at once, ranked together, and says which
+  scope each memory is under.
+- Recall takes `since`, and with `about` a subject now answers everything it has: what
+  the search did not reach comes after what it found. On a tie the newer memory is first.
+- `floors` in the plugs given to recall sets a lowest score per kind of search and for
+  the reranker, so recall can answer nothing when nothing fits. There is no default.
 - `remember` stores a text once: when the scope already holds a memory with the same
   text, whatever its case and spacing, it answers that one.
 - `renameSubject` gives a subject another name in every memory that has it, and merges

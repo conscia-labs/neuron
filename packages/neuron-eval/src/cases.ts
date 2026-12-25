@@ -155,6 +155,8 @@ const recall: RecallCase[] = [
   asks("a broader term than the memory uses", "is our infrastructure changing next year?", "OpenSearch"),
   asks("two steps, both named", "where does the owner of the invoice service work?", "Mira owns", "Lisbon office"),
   asks("two steps, the link not named", "which office is the person responsible for invoicing based in?", "Mira owns", "Lisbon office"),
+  // Passes only with lowest scores set: without them a search answers its best hits however poor.
+  asks("a question nothing fits", "what is the boiling point of mercury?"),
 ];
 
 /** The ready-made sets. A project adds its own cases beside them. */

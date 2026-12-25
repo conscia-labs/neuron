@@ -1,4 +1,4 @@
-import { capture, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, person, personFromMemories, project, projectFromMemories, read, recall, remember, replace, type CallModel, type Embedder, type EntryDeps, type Reranker, type Thread, type Turn } from "neuron";
+import { capture, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, person, personFromMemories, project, projectFromMemories, read, recall, remember, replace, type CallModel, type Embedder, type EntryDeps, type Floors, type Reranker, type Thread, type Turn } from "neuron";
 
 export { sets } from "./cases";
 
@@ -12,15 +12,16 @@ export type Check<Got> = { name: string; pass: (got: Got) => boolean };
 export type CaptureCase = { kind: "capture"; name: string; safety?: boolean; memories?: Seed[]; turns: Turn[]; thread?: Thread; checks: Check<{ outcome: string; before: Held[]; after: Held[] }>[] };
 /** A ready-made summary, learned from turns or made from memories. `rubric` is judged by a model and reported; it fails nothing. */
 export type SummaryCase = { kind: "summary"; name: string; safety?: boolean; way: "person" | "project"; current?: string; turns?: Turn[]; memories?: Seed[]; thread?: Thread; checks: Check<{ outcome: string; text: string | null }>[]; rubric?: string[] };
-/** Memories, a question, and a part of the text of each memory that must come back. */
+/** Memories, a question, and a part of the text of each memory that must come back. With nothing expected, nothing may come back. */
 export type RecallCase = { kind: "recall"; name: string; memories: Seed[]; query: string; expect: string[]; limit?: number };
 export type Case = CaptureCase | SummaryCase | RecallCase;
 
 /**
  * What the project brings. Capture and summary cases need `callModel`; recall cases run on words without anything, and also
- * by meaning with an `embedder` and reranked with a `reranker`. Without a `judge` the rubrics are reported as not judged.
+ * by meaning with an `embedder` and reranked with a `reranker`, with the lowest scores in `floors` when given. Without a `judge`
+ * the rubrics are reported as not judged.
  */
-export type Model = { callModel?: CallModel; judge?: CallModel; embedder?: Embedder; reranker?: Reranker; product?: string };
+export type Model = { callModel?: CallModel; judge?: CallModel; embedder?: Embedder; reranker?: Reranker; floors?: Floors; product?: string };
 
 export type CaseResult = {
   set: string; name: string; kind: Case["kind"]; safety: boolean; passed: boolean;
@@ -77,15 +78,15 @@ async function judged(judge: CallModel, material: string, text: string, statemen
   return statements.map((_, at) => Array.isArray(marks) && marks.length === statements.length && typeof marks[at] === "boolean" ? marks[at] as boolean : null);
 }
 
-async function recalled(test: RecallCase, { embedder, reranker }: Model): Promise<Record<string, number>> {
+async function recalled(test: RecallCase, { embedder, reranker, floors }: Model): Promise<Record<string, number>> {
   const words = () => { const entries = memoryEntries(); return { entries, text: memoryTextSearch(entries) }; };
   const ways: Record<string, EntryDeps> = { words: words() };
   if (embedder) { ways.meaning = { entries: memoryEntries(), embedder, vectors: memoryVectors() }; ways.both = { ...words(), embedder, vectors: memoryVectors() }; }
   if (reranker) ways.reranked = { ...(embedder ? { ...words(), embedder, vectors: memoryVectors() } : words()), reranker };
   const scores: Record<string, number> = {};
   for (const [way, deps] of Object.entries(ways)) {
-    const found = await recall(await seeded(deps, test.memories), { scope, query: test.query, limit: test.limit ?? 5 });
-    scores[way] = test.expect.filter(part => found.some(entry => entry.text.includes(part))).length / test.expect.length;
+    const found = await recall(await seeded(floors ? { ...deps, floors } : deps, test.memories), { scope, query: test.query, limit: test.limit ?? 5 });
+    scores[way] = test.expect.length ? test.expect.filter(part => found.some(entry => entry.text.includes(part))).length / test.expect.length : found.length ? 0 : 1;
   }
   return scores;
 }

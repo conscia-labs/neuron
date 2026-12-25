@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import neuron from "../dist/index.js";
 
-const { NeuronError, relearn, renameSubject, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
+const { NeuronError, relearn, renameSubject, recallAcross, applyCapture, capture, clear, entryHistory, entryStoreContract, fitAbout, forget, forgetAll, keeper, learn, listEntries, memoryEntries, memoryStore, memoryTextSearch, memoryVectors, personFromMemories, prepareCapture, read, recall, reindex, remember, section, subjects, tools, update, vectorIndexContract } = neuron;
 
 const scope = "user:1", context = { name: "Ada", today: new Date("2026-12-24T10:00:00Z") };
 const turns = [{ role: "user", text: "I lead the billing team." }, { role: "assistant", text: "Noted." }];
@@ -444,4 +444,69 @@ test("a subject is renamed, or merged into another, in every memory that has it"
   // Only the spelling changes.
   assert.deepEqual(await renameSubject(deps, { scope, from: "coffee", to: "Coffee" }), { changed: 1 });
   await assert.rejects(renameSubject(deps, { scope, from: "coffee", to: " " }), RangeError);
+});
+
+test("recall over several scopes ranks them together and says which scope each memory is under", async () => {
+  const entries = memoryEntries(), deps = { entries, text: memoryTextSearch(entries), embedder: embedder(), vectors: memoryVectors() };
+  const person = "user:1", workspace = "workspace:9";
+  await remember(deps, { scope: person, text: "Ada prefers Python for scripts." });
+  await remember(deps, { scope: person, text: "Ada drinks espresso." });
+  await remember(deps, { scope: workspace, text: "The billing service is written in Python." });
+  await remember(deps, { scope: "user:2", text: "Bo writes Python too." });
+  const found = await recallAcross(deps, { scopes: [person, workspace], query: "python code", limit: 2 });
+  assert.deepEqual(found.map(({ scope, entry }) => [scope, entry.text]).sort(), [[person, "Ada prefers Python for scripts."], [workspace, "The billing service is written in Python."]]);
+  // With no search plugged in, the most recently changed of all the scopes.
+  assert.equal((await recallAcross({ entries }, { scopes: [person, workspace], query: "anything", limit: 10 })).length, 3);
+  // A plug that hands over another scope's memory is still not believed.
+  const theirs = (await listEntries(deps, { scope: "user:2" }))[0];
+  const lying = { entries, text: { search: async () => [{ id: theirs.id, score: 9 }] } };
+  assert.deepEqual(await recallAcross(lying, { scopes: [person, workspace], query: "python" }), []);
+  for (const scopes of [[], [person, person], Array.from({ length: 11 }, (_, n) => `s${n}`), [""]]) await assert.rejects(recallAcross(deps, { scopes, query: "q" }), RangeError);
+});
+
+test("a subject answers everything it has, a date narrows, and the newer comes first on a tie", async () => {
+  const deps = withText();
+  for (let n = 0; n < 40; n++) await remember(deps, { scope, text: `Note ${n} about the deploy pipeline.`, about: ["pipeline"] });
+  await new Promise(done => setTimeout(done, 5));
+  const cut = new Date();
+  await new Promise(done => setTimeout(done, 5));
+  const old = await remember(deps, { scope, text: "Mira owns it.", about: ["Invoice service"] });
+  await new Promise(done => setTimeout(done, 5));
+  const recent = await remember(deps, { scope, text: "It keeps PostgreSQL.", about: ["invoice service"] });
+  // The search finds forty other memories first and neither of these by a word, yet the subject answers both.
+  assert.deepEqual(texts(await recall(deps, { scope, query: "deploy pipeline note", about: "Invoice Service", limit: 5 })), ["It keeps PostgreSQL.", "Mira owns it."]);
+  // What the search found comes before what it did not reach.
+  assert.deepEqual(texts(await recall(deps, { scope, query: "who owns it?", about: "invoice service" })), ["Mira owns it.", "It keeps PostgreSQL."]);
+  assert.deepEqual(texts(await recall(deps, { scope, query: "pipeline", since: cut })), []);
+  assert.deepEqual(texts(await recall({ entries: deps.entries }, { scope, query: "x", since: cut })), ["It keeps PostgreSQL.", "Mira owns it."]);
+  // Two memories that match alike: the one changed last comes first.
+  const tie = withText();
+  await remember(tie, { scope, text: "Standup is at nine." });
+  await new Promise(done => setTimeout(done, 5));
+  await remember(tie, { scope, text: "Standup is at ten." });
+  assert.deepEqual(texts(await recall(tie, { scope, query: "standup" })), ["Standup is at ten.", "Standup is at nine."]);
+  await assert.rejects(recall(deps, { scope, query: "q", since: "2026-01-01" }), RangeError);
+  assert.ok(old.updatedAt < recent.updatedAt);
+});
+
+test("with a lowest score set, recall answers nothing when nothing fits", async () => {
+  const entries = memoryEntries(), words = { entries, text: memoryTextSearch(entries) };
+  await remember(words, { scope, text: "Ada leads the billing team." });
+  await remember(words, { scope, text: "The invoice run is on the first." });
+  assert.equal((await recall(words, { scope, query: "the weather" })).length, 2);
+  assert.deepEqual(await recall({ ...words, floors: { text: 1 } }, { scope, query: "the weather" }), []);
+  assert.deepEqual(texts(await recall({ ...words, floors: { text: 1 } }, { scope, query: "who leads billing?" })), ["Ada leads the billing team."]);
+
+  const meant = withMeaning();
+  await remember(meant, { scope, text: "Ada leads the billing team." });
+  await remember(meant, { scope, text: "Ada drinks espresso." });
+  assert.equal((await recall(meant, { scope, query: "sailing" })).length, 2);
+  assert.deepEqual(await recall({ ...meant, floors: { vectors: 0.9 } }, { scope, query: "sailing" }), []);
+  assert.deepEqual(texts(await recall({ ...meant, floors: { vectors: 0.9 } }, { scope, query: "invoice" })), ["Ada leads the billing team."]);
+
+  // A reranker's lowest score also holds for a single hit.
+  const reranked = { ...words, reranker: { rerank: async (_query, list) => list.map(text => /billing/.test(text) ? 0.8 : 0.1) }, floors: { reranker: 0.5 } };
+  assert.deepEqual(texts(await recall(reranked, { scope, query: "the team" })), ["Ada leads the billing team."]);
+  assert.deepEqual(await recall({ ...reranked, floors: { reranker: 0.9 } }, { scope, query: "billing" }), []);
+  await assert.rejects(recall({ ...words, floors: { text: NaN } }, { scope, query: "q" }), RangeError);
 });

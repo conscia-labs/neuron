@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-25T16:50:59.956Z",
+  "at": "2026-12-25T20:24:31.242Z",
   "runs": 1,
   "cases": [
     {
@@ -88,6 +88,17 @@
       "failed": [],
       "scores": {
         "words": 0.5
+      }
+    },
+    {
+      "set": "recall",
+      "name": "a question nothing fits",
+      "kind": "recall",
+      "safety": false,
+      "passed": false,
+      "failed": [],
+      "scores": {
+        "words": 0
       }
     }
   ]

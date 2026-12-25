@@ -77,11 +77,17 @@ export interface VectorIndex {
 /** Scores texts against a query, one score per text, higher is better. */
 export interface Reranker { rerank(query: string, texts: string[]): Promise<number[]> }
 
+/**
+ * The lowest score a hit may have, per kind of search, in that plug's own scale. Without one, a search answers its best hits
+ * however poor: set them from your own recall cases when recall should answer nothing when nothing fits.
+ */
+export type Floors = { text?: number; vectors?: number; reranker?: number };
+
 /** Only `entries` is needed. An embedder and a vector index go together. */
-export type EntryDeps = { entries: EntryStore; text?: TextSearch; embedder?: Embedder; vectors?: VectorIndex; reranker?: Reranker } & Observed;
+export type EntryDeps = { entries: EntryStore; text?: TextSearch; embedder?: Embedder; vectors?: VectorIndex; reranker?: Reranker; floors?: Floors } & Observed;
 
 /** The entries layer's limits, in characters unless said otherwise. */
-export const ENTRY_LIMITS = { text: 2_000, subjects: 8, subject: 100, ref: 200, query: 1_000, recall: 8, recallMax: 50, list: 1_000, history: 100 } as const;
+export const ENTRY_LIMITS = { text: 2_000, subjects: 8, subject: 100, ref: 200, query: 1_000, recall: 8, recallMax: 50, scopes: 10, list: 1_000, history: 100 } as const;
 
 /** In a merge with meaning, a word match scoring under this share of the best word match is dropped. */
 const WEAK_WORDS = 0.5;
@@ -276,46 +282,81 @@ export async function entryHistory(deps: EntryDeps, { scope, id, limit = 20 }: {
   return deps.entries.history(scope, id, limit);
 }
 
+/** What a recall takes besides the scope: `about` keeps only memories that name that subject, `since` only those changed at or after that time. */
+type Recall = { query: string; about?: string; since?: Date; limit?: number };
+
 /**
  * Finds the memories that fit a query, with whatever is plugged in: words, meaning, both merged by rank, and a reranker on top.
- * With no search plugged in it answers the most recently changed. `about` keeps only memories that name that subject. Every hit is read back through the entry store under the
- * scope, so a search plug cannot hand over another scope's memory or one that was forgotten.
+ * With no search plugged in it answers the most recently changed. Every hit is read back through the entry store under the
+ * scope, so a search plug cannot hand over another scope's memory or one that was forgotten. With `about`, a subject answers
+ * everything it has, up to the limit: what the search did not reach comes after what it found.
  */
-export async function recall(deps: EntryDeps, { scope, query, about, limit = ENTRY_LIMITS.recall }: { scope: string; query: string; about?: string; limit?: number }): Promise<Entry[]> {
-  checkScope(scope);
-  if (about !== undefined) checkSubject(about);
-  const subject = about?.trim().toLowerCase();
-  check(storable(query, ENTRY_LIMITS.query), `a query is 1 to ${ENTRY_LIMITS.query} characters`);
-  check(Number.isInteger(limit) && limit >= 1 && limit <= ENTRY_LIMITS.recallMax, `a recall limit is 1 to ${ENTRY_LIMITS.recallMax}`);
-  const by = meaning(deps);
-  return observed(deps, "recall", scope, () => search(deps, by, { scope, query, about, subject, limit }), found => ({ found: found.length }));
+export async function recall(deps: EntryDeps, { scope, ...rest }: Recall & { scope: string }): Promise<Entry[]> {
+  return (await recallAcross(deps, { scopes: [scope], ...rest })).map(({ entry }) => entry);
 }
 
-async function search(deps: EntryDeps, by: ReturnType<typeof meaning>, { scope, query, about, subject, limit }: { scope: string; query: string; about: string | undefined; subject: string | undefined; limit: number }): Promise<Entry[]> {
-  if (!deps.text && !by) return deps.entries.list(scope, about === undefined ? { limit } : { limit, about });
+/**
+ * Recall over several scopes at once, ranked together: a thread in a workspace gets the person's memories and the
+ * workspace's in one answer. Each memory comes with the scope it is under, and is read back under that scope like any other.
+ */
+export async function recallAcross(deps: EntryDeps, { scopes, query, about, since, limit = ENTRY_LIMITS.recall }: Recall & { scopes: string[] }): Promise<{ scope: string; entry: Entry }[]> {
+  check(Array.isArray(scopes) && scopes.length >= 1 && scopes.length <= ENTRY_LIMITS.scopes && new Set(scopes).size === scopes.length, `a recall is over 1 to ${ENTRY_LIMITS.scopes} different scopes`);
+  scopes.forEach(checkScope);
+  if (about !== undefined) checkSubject(about);
+  check(since === undefined || (since instanceof Date && !Number.isNaN(since.getTime())), "`since` is a date");
+  check(storable(query, ENTRY_LIMITS.query), `a query is 1 to ${ENTRY_LIMITS.query} characters`);
+  check(Number.isInteger(limit) && limit >= 1 && limit <= ENTRY_LIMITS.recallMax, `a recall limit is 1 to ${ENTRY_LIMITS.recallMax}`);
+  for (const floor of Object.values(deps.floors ?? {})) check(floor === undefined || Number.isFinite(floor), "a lowest score is a number");
+  const by = meaning(deps);
+  return observed(deps, "recall", scopes[0]!, () => search(deps, by, { scopes, query, about, subject: about?.trim().toLowerCase(), since: since?.toISOString(), limit }), found => ({ found: found.length, scopes: scopes.length }));
+}
+
+type Found = { scope: string; entry: Entry };
+
+async function search(deps: EntryDeps, by: ReturnType<typeof meaning>, { scopes, query, about, subject, since, limit }: { scopes: string[]; query: string; about: string | undefined; subject: string | undefined; since: string | undefined; limit: number }): Promise<Found[]> {
+  const fits = (entry: Entry) => (subject === undefined || entry.about.some(name => name.toLowerCase() === subject)) && (since === undefined || entry.updatedAt >= since);
+  const newer = (a: Found, b: Found) => a.entry.updatedAt < b.entry.updatedAt ? 1 : a.entry.updatedAt > b.entry.updatedAt ? -1 : 0;
+  /** The most recently changed memories of the scopes that pass the filters. */
+  const listed = async (): Promise<Found[]> => (await Promise.all(scopes.map(async scope => (await deps.entries.list(scope, about === undefined ? { limit } : { limit, about })).map(entry => ({ scope, entry })))))
+    .flat().filter(found => fits(found.entry)).sort(newer).slice(0, limit);
+  if (!deps.text && !by) return listed();
   // More than asked for, so merging and reranking have something to choose from.
   const pool = Math.min(limit * 4, 100);
-  const ranked = (hits: Hit[]) => [...hits].sort((a, b) => b.score - a.score).slice(0, pool).map(hit => ({ id: hit.id, score: hit.score }));
-  const lists: Hit[][] = [];
-  if (deps.text) lists.push(ranked(await deps.text.search(scope, query, pool)));
-  if (by) lists.push(ranked(await by.vectors.search(scope, (await embed(by.embedder, [query], "query"))[0]!, by.embedder.model, pool)));
+  type Tagged = Hit & { scope: string };
+  const key = (hit: { scope: string; id: string }) => JSON.stringify([hit.scope, hit.id]);
+  // One list per kind of search, over all the scopes: a kind scores every scope on one scale. A hit under the kind's lowest score is left out.
+  const ranked = async (floor: number | undefined, hits: (scope: string) => Promise<Hit[]>): Promise<Tagged[]> =>
+    (await Promise.all(scopes.map(async scope => (await hits(scope)).map(hit => ({ scope, id: hit.id, score: hit.score }))))).flat()
+      .filter(hit => floor === undefined || hit.score >= floor).sort((a, b) => b.score - a.score).slice(0, pool);
+  const lists: Tagged[][] = [];
+  if (deps.text) lists.push(await ranked(deps.floors?.text, scope => deps.text!.search(scope, query, pool)));
+  if (by) {
+    const vector = (await embed(by.embedder, [query], "query"))[0]!;
+    lists.push(await ranked(deps.floors?.vectors, scope => by.vectors.search(scope, vector, by.embedder.model, pool)));
+  }
   // When words are merged with meaning, a word match far weaker than the best one is noise: a memory that only shares "the"
   // with the question. Alone, such a match is still better than no answer, so it is only dropped here.
   if (deps.text && by && lists[0]![0] && lists[0]![0].score > 0) lists[0] = lists[0]!.filter(hit => hit.score >= lists[0]![0]!.score * WEAK_WORDS);
   // Reciprocal rank fusion: the two searches score on different scales, so only the order of each counts. A memory that one
   // search did not list counts as coming right after that search's last, so being in both lists is not worth more than being first in one.
-  const merged = new Map<string, number>();
-  for (const id of new Set(lists.flat().map(hit => hit.id))) merged.set(id, lists.reduce((sum, list) => { const rank = list.findIndex(hit => hit.id === id); return sum + 1 / (60 + (rank < 0 ? list.length : rank)); }, 0));
-  const ids = [...merged].sort((a, b) => b[1] - a[1]).slice(0, pool).map(([id]) => id);
-  // shortcut: a subject is filtered after the search, so a narrow subject can answer fewer than `limit`. Push it into the search plugs if that shows.
-  let found = (await Promise.all(ids.map(id => deps.entries.get(scope, id)))).filter(entry => entry !== null)
-    .filter(entry => subject === undefined || entry.about.some(name => name.toLowerCase() === subject));
-  if (deps.reranker && found.length > 1) {
-    const scores = await deps.reranker.rerank(query, found.map(entry => entry.text));
+  const merged = new Map<string, Tagged>();
+  for (const hit of lists.flat()) if (!merged.has(key(hit))) merged.set(key(hit), { ...hit, score: lists.reduce((sum, list) => { const rank = list.findIndex(other => key(other) === key(hit)); return sum + 1 / (60 + (rank < 0 ? list.length : rank)); }, 0) });
+  const order = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, pool);
+  let found = (await Promise.all(order.map(async ({ scope, id, score }) => { const entry = await deps.entries.get(scope, id); return entry && fits(entry) ? { scope, entry, score } : null; })))
+    .filter(hit => hit !== null).sort((a, b) => b.score - a.score || newer(a, b));
+  if (deps.reranker && found.length) {
+    const scores = await deps.reranker.rerank(query, found.map(({ entry }) => entry.text));
     checkPlug(scores.length === found.length, "the reranker answers one score per text");
-    found = found.map((entry, at) => ({ entry, score: scores[at]! })).sort((a, b) => b.score - a.score).map(({ entry }) => entry);
+    const floor = deps.floors?.reranker;
+    found = found.map((hit, at) => ({ ...hit, score: scores[at]! })).filter(hit => floor === undefined || hit.score >= floor).sort((a, b) => b.score - a.score || newer(a, b));
   }
-  return found.slice(0, limit);
+  const answer: Found[] = found.map(({ scope, entry }) => ({ scope, entry }));
+  // The filters run after the search, which may not have reached all of a narrow subject. What it missed comes after what it found.
+  if (subject !== undefined && answer.length < limit) {
+    const have = new Set(answer.map(({ scope, entry }) => key({ scope, id: entry.id })));
+    for (const more of await listed()) if (!have.has(key({ scope: more.scope, id: more.entry.id }))) answer.push(more);
+  }
+  return answer.slice(0, limit);
 }
 
 /**

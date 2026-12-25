@@ -210,6 +210,11 @@ not fit there.
   text is the same, whatever its case and spacing, and stores nothing. Deciding that two
   different texts say the same is the keeper's work, in a capture.
 - **Hit.** `{ id, score }`: what a search plug returns.
+- **Recall.** Over one scope, or over several ranked together (`recallAcross`), with
+  `about` and `since` as filters. A subject answers everything it has: what the search did
+  not reach comes after what it found. `floors` sets a lowest score per kind of search and
+  for the reranker, in each plug's own scale, so recall can answer nothing when nothing
+  fits. There is no default, since the scale differs per plug.
 - **Keeper.** One way of turning new material into entries, as a shape is one way of
   keeping a summary. It decides what the model is asked and how its answer becomes
   changes. The core holds no prompt here either.
@@ -218,10 +223,10 @@ not fit there.
 
 ```ts
 interface EntryStore {
-  add(scope: string, entry: { text: string; about: string[] }): Promise<Entry>;
+  add(scope: string, entry: { text: string; about: string[]; origin?: Origin }): Promise<Entry>;
   get(scope: string, id: string): Promise<Entry | null>;
   /** Writes only when the entry is at `expected`, and keeps the text it replaces. */
-  update(scope: string, id: string, change: { text: string; about: string[]; expected: number }): Promise<Entry | "conflict">;
+  update(scope: string, id: string, change: { text: string; about: string[]; origin?: Origin; expected: number }): Promise<Entry | "conflict">;
   remove(scope: string, id: string): Promise<void>;
   /** The most recently changed first. With `about`, only entries that name that subject. */
   list(scope: string, options: { limit: number; about?: string }): Promise<Entry[]>;

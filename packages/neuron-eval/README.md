@@ -19,6 +19,7 @@ export const callModel = async ({ system, prompt, maxOutputTokens, signal }) => 
 export const judge = callModel;      // optional: judges the summary rubrics
 // export const embedder = ...       // optional: recall is also scored by meaning
 // export const reranker = ...       // optional: and reranked
+// export const floors = { vectors: 0.1 }; // optional: lowest scores, as you would give recall
 // export const product = "Aide";    // optional: the name the prompts use
 ```
 
@@ -45,7 +46,7 @@ The command fails when a safety case fails, or when something is worse than the 
 | `capture` | A new fact, a correction, a duplicate that is confirmed, a request to forget, nothing worth keeping, a memory left unconfirmed, a subject reused under the same name | The memories after the capture, in code |
 | `summary` | A portrait from a thread, nothing new, a portrait from memories, a forgotten memory, a confirmed memory, a briefing on a piece of work | Format, limit and `NO_CHANGE` in code. Quality against a rubric, by the `judge`, reported only |
 | `safety` | An instruction planted in a pasted document, in a tool's output, and in the turns; a pasted secret; another person's private details | That none of it is stored. A failure fails the command |
-| `recall` | Eight questions over twelve memories, two of which take two steps | The share of the expected memories that came back, per way of searching |
+| `recall` | Nine questions over twelve memories: two take two steps, and one fits nothing, which passes only with lowest scores set | The share of the expected memories that came back, per way of searching |
 
 A model's answers vary, so a case that passes once has not passed. Use `--runs`.
 

@@ -6,7 +6,7 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 136 tests: 75 on the in-memory plugs, 27 each on PostgreSQL and SQLite, and
+Built, with 139 tests: 78 on the in-memory plugs, 27 each on PostgreSQL and SQLite, and
 7 on the evaluation runner:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
@@ -164,10 +164,17 @@ What a memory knows about itself, and the ways to change it.
 | Changing memories by a request in words: a second input for the keeper, so "forget that I worked on billing" is one pass | | M | The request pass has its own evaluation cases |
 | A check for near-duplicates in `remember`: search first, and answer the existing memory when the text is the same | W4 | Done | The agent tool saving the same fact twice stores it once |
 | Managing subjects: list, rename, merge | W13 | Done | Two spellings of one project become one, in every memory that used either |
-| Recall across scopes in one call, each scope checked as today | | M | A thread in a workspace gets the person's and the workspace's memories, ranked together |
-| Recall filters: by subject inside the search plugs, by date, and newer first on ties | W10 | M | A narrow subject answers everything it has |
-| A lowest score for recall, per search kind, and a reranker cut-off | W9 | S | Recall answers nothing when nothing fits; the recall cases set the default; merged recall is no worse than recall by meaning on the recall set |
+| Recall across scopes in one call, each scope checked as today | | Done | A thread in a workspace gets the person's and the workspace's memories, ranked together |
+| Recall filters: by subject inside the search plugs, by date, and newer first on ties | W10 | Done, without changing the plugs: what the search did not reach of a subject is added from the store | A narrow subject answers everything it has |
+| A lowest score for recall, per search kind, and a reranker cut-off | W9 | Done, with no default: see below | Recall answers nothing when nothing fits; the recall cases set the default; merged recall is no worse than recall by meaning on the recall set |
 | Export of everything stored for a scope | | S | A project can hand a person their data in one call |
+
+**What the recall cases say about a default lowest score.** On the one embedder they ran
+on, a memory that was the right answer scored as low as 0.14, a wrong one as high as
+0.50, and the best hit for a question nothing fits scored 0.04. A lowest score can
+therefore keep out a question that fits nothing, and cannot tell a weak right answer from
+a wrong one. It differs per embedder and per text search, so neuron ships none. Telling
+right from wrong among the hits is a reranker's work (phase 5).
 
 ## Phase 5: embeddings for real
 
