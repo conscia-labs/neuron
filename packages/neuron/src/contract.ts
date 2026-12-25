@@ -1,4 +1,4 @@
-import type { EntryStore, VectorIndex } from "./entries";
+import type { EntryStore, TextSearch, VectorIndex } from "./entries";
 import type { NeuronStore } from "./types";
 
 const expect = (ok: boolean, message: string) => { if (!ok) throw new Error(`store contract: ${message}`); };
@@ -47,6 +47,18 @@ export function storeContract(make: () => NeuronStore | Promise<NeuronStore>): {
       const both = await Promise.all(["left", "right"].map(text => store.write(a, { text, expected: 1, reason: "edit" })));
       expect(both.filter(result => result === "conflict").length === 1, "exactly one of the two answers \"conflict\"");
       expect((await store.read(a)).version === 2, "the version went up once");
+    } },
+    { name: "of many writes at one version, sent at once, exactly one lands", async run() {
+      const store = await make();
+      await written(store, a, "one", 0);
+      const all = await Promise.all(Array.from({ length: 12 }, (_, n) => store.write(a, { text: `writer ${n}`, expected: 1, reason: "learn" })));
+      const landed = all.filter(result => result !== "conflict");
+      expect(landed.length === 1, `exactly one of twelve lands, not ${landed.length}`);
+      const read = await store.read(a);
+      expect(read.version === 2 && read.text === (landed[0] as { text: string }).text, "the memory holds the one that landed");
+      expect((await store.history(a, 10)).length === 1, "one earlier text was kept, once");
+      const first = await Promise.all(Array.from({ length: 12 }, (_, n) => store.write(b, { text: `writer ${n}`, expected: 0, reason: "learn" })));
+      expect(first.filter(result => result !== "conflict").length === 1, "the same holds for the first write of a scope");
     } },
     { name: "history holds the earlier texts, newest first, with how each came about", async run() {
       const store = await make();
@@ -127,6 +139,23 @@ export function entryStoreContract(make: () => EntryStore | Promise<EntryStore>)
       await store.update(a, first.id, { text: "first, changed", about: [], expected: 1 });
       expect((await store.list(a, { limit: 10 }))[0]?.id === first.id, "a changed entry moves to the front");
       expect((await store.list(a, { limit: 1 })).length === 1, "the limit is kept");
+    } },
+    { name: "list pages by offset, and scan walks a scope in the order of the IDs", async run() {
+      const store = await make();
+      const added = [];
+      for (let n = 0; n < 7; n++) added.push((await store.add(a, { text: `entry ${n}`, about: [] })).id);
+      await store.add(b, { text: "elsewhere", about: [] });
+      expect((await store.list(a, { limit: 3, offset: 3 })).map(entry => entry.id).join() === [...added].reverse().slice(3, 6).join(), "offset skips the newest three");
+      expect((await store.list(a, { limit: 3, offset: 7 })).length === 0, "an offset past the end answers nothing");
+      const walked: string[] = [];
+      for (let after: string | undefined; ;) {
+        const page = await store.scan(a, after === undefined ? { limit: 3 } : { after, limit: 3 });
+        walked.push(...page.map(entry => entry.id));
+        if (page.length < 3) break;
+        after = page.at(-1)!.id;
+      }
+      expect(walked.join() === [...added].sort().join(), "scan answers every entry of the scope once, in the order of the IDs");
+      expect((await store.scan(a, { limit: 100 }))[0]?.text.startsWith("entry") === true, "scan answers whole entries");
     } },
     { name: "an entry keeps what it is about, and list finds it by a subject whatever its case", async run() {
       const store = await make();
@@ -216,6 +245,18 @@ export function entryStoreContract(make: () => EntryStore | Promise<EntryStore>)
       const both = await Promise.all(["contract:3", "contract:4"].map(async capture => store.apply(a, { capture, ...(await store.state(a)), changes: [{ op: "add", text: capture, about: [] }] })));
       expect(both.filter(result => result === "conflict").length <= 1 && (await store.list(a, { limit: 10 })).length === both.filter(Array.isArray).length, "what two captures at once report is what was written");
     } },
+    { name: "of many captures begun from one state and applied at once, exactly one lands", async run() {
+      const store = await make();
+      await store.add(a, { text: "there", about: [] });
+      const began = await store.state(a);
+      const all = await Promise.all(Array.from({ length: 12 }, (_, n) => store.apply(a, { capture: `contract:${n}`, ...began, changes: [{ op: "add", text: `capture ${n}`, about: [] }, { op: "add", text: `capture ${n}, second`, about: [] }] })));
+      expect(all.filter(Array.isArray).length === 1 && all.filter(result => result === "conflict").length === 11, "one lands and eleven answer \"conflict\"");
+      expect((await store.list(a, { limit: 100 })).length === 3, "only the one capture's two entries were added");
+      const same = await store.state(a);
+      const twins = await Promise.all(Array.from({ length: 12 }, () => store.apply(a, { capture: "contract:twin", ...same, changes: [{ op: "add", text: "twin", about: [] }] })));
+      expect(twins.every(result => Array.isArray(result) && result[0] === (twins[0] as string[])[0]), "one capture sent twelve times at once answers the same ID each time");
+      expect((await store.list(a, { limit: 100 })).length === 4, "and adds its entry once");
+    } },
     { name: "a capture applied twice lands once and answers the same", async run() {
       const store = await make();
       const batch = { capture: "contract:1", ...(await store.state(a)), changes: [{ op: "add" as const, text: "once", about: [] }] };
@@ -244,6 +285,15 @@ export function vectorIndexContract(make: () => VectorIndex | Promise<VectorInde
       expect(hits[0]!.score > hits[1]!.score, "a closer vector scores higher");
       expect((await index.search(a, [1, 0], "m1", 1)).length === 1, "the limit is kept");
     } },
+    { name: "ids walks a scope's vectors in the order of the IDs, with the model of each", async run() {
+      const index = await make();
+      for (const id of ["c", "a", "d", "b"]) await index.upsert(a, id, [1, 0], id === "d" ? "m0" : "m1");
+      await index.upsert(b, "elsewhere", [1, 0], "m1");
+      const first = await index.ids(a, { limit: 3 });
+      expect(first.map(({ id }) => id).join() === "a,b,c" && first.every(({ model }) => model === "m1"), "the first page, in order");
+      const rest = await index.ids(a, { after: "c", limit: 3 });
+      expect(rest.length === 1 && rest[0]?.id === "d" && rest[0].model === "m0", "the rest, with the model that made it");
+    } },
     { name: "upsert replaces, remove and clear delete", async run() {
       const index = await make();
       await index.upsert(a, "one", [1, 0], "m1");
@@ -256,6 +306,43 @@ export function vectorIndexContract(make: () => VectorIndex | Promise<VectorInde
       await index.clear(a);
       expect((await index.search(a, [1, 0], "m1", 10)).length === 0, "a cleared scope has no vectors");
       expect((await index.search(b, [1, 0], "m1", 10)).length === 1, "another scope keeps its own");
+    } },
+  ];
+}
+
+/**
+ * What every text search must do. `make` answers a search and the entry store it searches, both with nothing in them. How
+ * well a search ranks is for the recall evaluation; these cases only fix what it may and may not answer.
+ */
+export function textSearchContract(make: () => { entries: EntryStore; text: TextSearch } | Promise<{ entries: EntryStore; text: TextSearch }>): { name: string; run: () => Promise<void> }[] {
+  const a = "contract:a", b = "contract:b";
+  const ids = (hits: { id: string }[]) => hits.map(hit => hit.id).sort().join();
+  return [
+    { name: "search finds the scope's entries by a word of their text or their subjects", async run() {
+      const { entries, text } = await make();
+      const billing = await entries.add(a, { text: "Ada leads the billing team.", about: ["Payments"] });
+      const python = await entries.add(a, { text: "Ada writes Python.", about: [] });
+      await entries.add(b, { text: "Bo leads billing elsewhere.", about: ["Payments"] });
+      expect(ids(await text.search(a, "billing", 10)) === billing.id, "by a word of the text, in this scope only");
+      expect(ids(await text.search(a, "payments", 10)) === billing.id, "by a subject, whatever its case");
+      expect(ids(await text.search(a, "what about python or billing?", 10)) === [billing.id, python.id].sort().join(), "a question finds what any of its words finds");
+      expect((await text.search(a, "espresso", 10)).length === 0, "a word no entry has finds nothing");
+      expect((await text.search(a, "?!", 10)).length === 0, "a query without a word finds nothing");
+      const hits = await text.search(a, "Ada", 1);
+      expect(hits.length === 1 && Number.isFinite(hits[0]!.score), "the limit is kept and a hit has a score");
+    } },
+    { name: "search follows every change to the entries", async run() {
+      const { entries, text } = await make();
+      const moved = await entries.add(a, { text: "Ada leads the billing team.", about: [] }), gone = await entries.add(a, { text: "Ada reviews billing dashboards.", about: [] });
+      await entries.update(a, moved.id, { text: "Ada leads the platform team.", about: ["Infrastructure"], expected: 1 });
+      await entries.remove(a, gone.id);
+      expect((await text.search(a, "billing", 10)).length === 0, "neither the old text nor the removed entry is found");
+      expect(ids(await text.search(a, "platform", 10)) === moved.id && ids(await text.search(a, "infrastructure", 10)) === moved.id, "the new text and subjects are");
+      const applied = await entries.apply(a, { capture: "contract:1", ...(await entries.state(a)), changes: [{ op: "add", text: "Ada likes espresso.", about: [] }, { op: "update", id: moved.id, text: "Ada leads the data team.", about: [] }] });
+      expect(Array.isArray(applied) && ids(await text.search(a, "espresso", 10)) === applied[0] && ids(await text.search(a, "data", 10)) === moved.id, "what a capture wrote is found");
+      expect((await text.search(a, "platform", 10)).length === 0, "what a capture replaced is not");
+      await entries.clear(a);
+      expect((await text.search(a, "Ada", 10)).length === 0, "a cleared scope finds nothing");
     } },
   ];
 }

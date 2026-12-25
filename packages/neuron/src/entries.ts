@@ -24,7 +24,9 @@ export interface EntryStore {
   /** Deletes the entry and its earlier texts. */
   remove(scope: string, id: string): Promise<void>;
   /** The scope's entries, the most recently changed first. With `about`, only those that name that subject, whatever its case. */
-  list(scope: string, options: { limit: number; about?: string }): Promise<Entry[]>;
+  list(scope: string, options: { limit: number; offset?: number; about?: string }): Promise<Entry[]>;
+  /** One page of the scope's entries in the order of their IDs, after the ID given. For walking all of a scope, whatever changes meanwhile. */
+  scan(scope: string, options: { after?: string; limit: number }): Promise<Entry[]>;
   /** An entry's earlier texts, newest first. */
   history(scope: string, id: string, limit: number): Promise<EntryVersion[]>;
   /** Deletes every entry of the scope and moves its epoch on. */
@@ -54,6 +56,8 @@ export interface VectorIndex {
   upsert(scope: string, id: string, vector: number[], model: string): Promise<void>;
   remove(scope: string, id: string): Promise<void>;
   clear(scope: string): Promise<void>;
+  /** One page of the scope's vectors in the order of their IDs, after the ID given, each with the model that made it. */
+  ids(scope: string, options: { after?: string; limit: number }): Promise<{ id: string; model: string }[]>;
   /** Only vectors made by `model`. */
   search(scope: string, vector: number[], model: string, limit: number): Promise<Hit[]>;
 }
@@ -152,26 +156,38 @@ export async function forgetAll(deps: EntryDeps, { scope }: { scope: string }): 
   });
 }
 
-/** The scope's memories, the most recently changed first. With `about`, everything that names that subject. */
-export async function listEntries(deps: EntryDeps, { scope, about, limit = 100 }: { scope: string; about?: string; limit?: number }): Promise<Entry[]> {
+/** The scope's memories, the most recently changed first. With `about`, everything that names that subject. `offset` skips that many, for a page further down. */
+export async function listEntries(deps: EntryDeps, { scope, about, limit = 100, offset = 0 }: { scope: string; about?: string; limit?: number; offset?: number }): Promise<Entry[]> {
   checkScope(scope);
   if (about !== undefined) checkSubject(about);
   check(Number.isInteger(limit) && limit >= 1 && limit <= ENTRY_LIMITS.list, `a list limit is 1 to ${ENTRY_LIMITS.list}`);
-  return deps.entries.list(scope, about === undefined ? { limit } : { limit, about });
+  check(Number.isSafeInteger(offset) && offset >= 0, "an offset is 0 or more");
+  return deps.entries.list(scope, about === undefined ? { limit, offset } : { limit, offset, about });
+}
+
+/** Every page of a scan, one after the other. */
+async function* pages<T extends { id: string }>(page: (options: { after?: string; limit: number }) => Promise<T[]>, limit: number): AsyncGenerator<T[]> {
+  for (let after: string | undefined; ;) {
+    const batch = await page(after === undefined ? { limit } : { after, limit });
+    checkPlug(batch.length <= limit && batch.every(item => after === undefined || item.id > after), "a scan answers at most `limit` items after the ID given");
+    if (batch.length) yield batch;
+    if (batch.length < limit) return;
+    after = batch.at(-1)!.id;
+  }
 }
 
 /** The subjects the scope's memories are about, the most used first, each in the spelling used most recently. */
 export async function subjects(deps: EntryDeps, { scope }: { scope: string }): Promise<{ subject: string; count: number }[]> {
   checkScope(scope);
-  // shortcut: counted over one list of at most 1,000 entries. Give the store a count of its own when a scope outgrows that.
-  const counted = new Map<string, { subject: string; count: number }>();
-  for (const entry of await deps.entries.list(scope, { limit: ENTRY_LIMITS.list })) {
-    for (const subject of entry.about) {
-      const held = counted.get(subject.toLowerCase()) ?? { subject, count: 0 };
-      counted.set(subject.toLowerCase(), { ...held, count: held.count + 1 });
+  // shortcut: counted by reading every entry of the scope. Give the store a count of its own when that gets slow.
+  const counted = new Map<string, { subject: string; count: number; at: string }>();
+  for await (const batch of pages(options => deps.entries.scan(scope, options), 500)) {
+    for (const entry of batch) for (const subject of entry.about) {
+      const held = counted.get(subject.toLowerCase());
+      counted.set(subject.toLowerCase(), { subject: held && held.at > entry.updatedAt ? held.subject : subject, count: (held?.count ?? 0) + 1, at: held && held.at > entry.updatedAt ? held.at : entry.updatedAt });
     }
   }
-  return [...counted.values()].sort((a, b) => b.count - a.count || a.subject.localeCompare(b.subject));
+  return [...counted.values()].map(({ subject, count }) => ({ subject, count })).sort((a, b) => b.count - a.count || a.subject.localeCompare(b.subject));
 }
 
 /** An entry's earlier texts, newest first. */
@@ -218,17 +234,43 @@ async function search(deps: EntryDeps, by: ReturnType<typeof meaning>, { scope, 
   return found.slice(0, limit);
 }
 
-/** Makes every entry's vector again, after the embedding model changed or an embedder was added. Answers how many it made. */
+/**
+ * Compares the entries with the vector index. `missing` are entries that search by meaning cannot find: they have no vector
+ * of the current model. `leftover` are vectors whose entry is gone. Both are empty when all is well; `reindex` repairs both.
+ */
+export async function audit(deps: EntryDeps, { scope }: { scope: string }): Promise<{ entries: number; missing: string[]; leftover: string[] }> {
+  checkScope(scope);
+  const by = meaning(deps);
+  check(by !== undefined, "audit needs an embedder and a vector index");
+  return observed(deps, "audit", scope, async () => {
+    const entries = new Set<string>(), indexed = new Set<string>(), leftover: string[] = [];
+    for await (const batch of pages(options => deps.entries.scan(scope, options), 500)) for (const { id } of batch) entries.add(id);
+    for await (const batch of pages(options => by.vectors.ids(scope, options), 500)) for (const { id, model } of batch) {
+      if (!entries.has(id)) leftover.push(id); else if (model === by.embedder.model) indexed.add(id);
+    }
+    return { entries: entries.size, missing: [...entries].filter(id => !indexed.has(id)), leftover };
+  }, ({ entries, missing, leftover }) => ({ entries, missing: missing.length, leftover: leftover.length }));
+}
+
+/**
+ * Makes every entry's vector again, after the embedding model changed, an embedder was added or an audit found something,
+ * and removes vectors whose entry is gone. It reads the scope a page at a time. Answers how many vectors it made.
+ */
 export async function reindex(deps: EntryDeps, { scope }: { scope: string }): Promise<number> {
   checkScope(scope);
   const by = meaning(deps);
   check(by !== undefined, "reindex needs an embedder and a vector index");
-  // shortcut: one list of at most 1,000 entries, embedded 50 at a time. Page through the store when a scope outgrows that.
-  const entries = await deps.entries.list(scope, { limit: ENTRY_LIMITS.list });
-  for (let at = 0; at < entries.length; at += 50) {
-    const batch = entries.slice(at, at + 50);
-    const vectors = await embed(by.embedder, batch.map(entry => embedded(entry.text, entry.about)), "entry");
-    await Promise.all(batch.map((entry, n) => by.vectors.upsert(scope, entry.id, vectors[n]!, by.embedder.model)));
-  }
-  return entries.length;
+  return observed(deps, "reindex", scope, async () => {
+    let made = 0;
+    for await (const batch of pages(options => deps.entries.scan(scope, options), 50)) {
+      const vectors = await embed(by.embedder, batch.map(entry => embedded(entry.text, entry.about)), "entry");
+      // An entry forgotten since the page was read gets no vector back.
+      await Promise.all(batch.map(async (entry, n) => { if (await deps.entries.get(scope, entry.id)) await by.vectors.upsert(scope, entry.id, vectors[n]!, by.embedder.model); }));
+      made += batch.length;
+    }
+    for await (const batch of pages(options => by.vectors.ids(scope, options), 500)) {
+      for (const { id } of batch) if (!(await deps.entries.get(scope, id))) await by.vectors.remove(scope, id);
+    }
+    return made;
+  }, made => ({ made }));
 }

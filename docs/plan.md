@@ -6,7 +6,7 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 63 tests that run on in-memory fakes:
+Built, with 122 tests: 70 on the in-memory plugs, and 26 each on PostgreSQL and SQLite:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
 - Separate memories: remember, update, forget, history, subjects, and recall by words,
@@ -14,11 +14,12 @@ Built, with 63 tests that run on in-memory fakes:
 - Capture: one model pass that adds, updates and forgets memories.
 - Ready-made ways of using the core: two summaries from turns, the same two made from
   memories, a keeper that captures from turns, and tools for an agent.
-- In-memory plugs and three contract suites.
+- In-memory plugs and four contract suites.
+- Stores and text search for PostgreSQL and SQLite.
 
 Not yet true of it:
 
-- It has never called a real model, embedder or database.
+- It has never called a real model or embedder.
 - It cannot be installed: it is not published to a registry.
 
 ## What "fully functional and trustworthy" means
@@ -38,13 +39,13 @@ neuron is done when each line below is true and something proves it.
 | A project can install it, read how to use it, and upgrade without surprises | A published package, documentation, a changelog and versioning rules |
 
 Phase 1 made the third, fourth and seventh true in neuron's own code and in the in-memory
-stores. They still have to be proven on a real database (phase 2), and the rest on a real
-model (phase 3).
+stores, and phase 2 proved them on PostgreSQL and SQLite. The rest need a real model
+(phase 3).
 
 ## Known weaknesses
 
 Found while building. Each has a place in the phases below. W1 to W3, W5 to W7, W14 and
-W15 were closed by phase 1 on 2026-12-25.
+W15 were closed by phase 1 on 2026-12-25. Phase 2 closed W8 and the paging part of W11.
 
 | # | Weakness | Effect today |
 | --- | --- | --- |
@@ -98,6 +99,8 @@ weakness above.
 | An optional `onEvent` hook with outcomes, counts and timings, never text | W15 | S | A project can log and measure without neuron logging anything |
 
 ## Phase 2: real storage
+
+**Built on 2026-12-25**, except a vector index on pgvector, which is phase 5.
 
 | Work | Closes | Size | Done when |
 | --- | --- | --- | --- |

@@ -6,9 +6,15 @@ undo, and separate entries found again by recall, with or without embeddings.
 
 A project plugs in its own storage and its own model call, or uses the ready-made plugs.
 
-Status: the summary layer and the entries layer are built, with in-memory plugs. The
-ready-made database plugs are designed but not built, and no real model or database has
-been used yet. Read the [design](docs/design.md) and the [plan](docs/plan.md).
+Status: the summary layer and the entries layer are built, with stores for PostgreSQL,
+SQLite and in memory. The prompts have not been measured on a real model yet, and nothing
+is published to a registry. Read the [design](docs/design.md) and the [plan](docs/plan.md).
+
+| Package | What it is |
+| --- | --- |
+| [`neuron`](packages/neuron) | The library, with in-memory plugs and the contract suites |
+| [`neuron-postgres`](packages/neuron-postgres) | Stores and text search on PostgreSQL |
+| [`neuron-sqlite`](packages/neuron-sqlite) | Stores and text search on SQLite |
 
 ## Use
 

@@ -37,10 +37,13 @@ export function memoryEntries({ keep = 20, now = () => new Date() }: { keep?: nu
       return copy(change(held, row, { text, about }));
     },
     async remove(scope, id) { remove(at(scope), id); },
-    async list(scope, { limit, about }) {
+    async list(scope, { limit, offset = 0, about }) {
       const subject = about?.trim().toLowerCase();
       return [...at(scope).rows.values()].filter(row => subject === undefined || row.entry.about.some(name => name.toLowerCase() === subject))
-        .sort((a, b) => b.changed - a.changed).slice(0, limit).map(row => copy(row.entry));
+        .sort((a, b) => b.changed - a.changed).slice(offset, offset + limit).map(row => copy(row.entry));
+    },
+    async scan(scope, { after, limit }) {
+      return [...at(scope).rows.keys()].filter(id => after === undefined || id > after).sort().slice(0, limit).map(id => copy(at(scope).rows.get(id)!.entry));
     },
     async history(scope, id, limit) { return (at(scope).rows.get(id)?.earlier ?? []).slice(0, limit).map(version => ({ ...version, about: [...version.about] })); },
     async clear(scope) { scopes.set(scope, { rows: new Map(), epoch: at(scope).epoch + 1, revision: at(scope).revision + 1, captures: new Map() }); },
@@ -93,6 +96,9 @@ export function memoryVectors(): VectorIndex {
     async upsert(scope, id, vector, model) { at(scope).set(id, { vector: [...vector], model }); },
     async remove(scope, id) { at(scope).delete(id); },
     async clear(scope) { scopes.delete(scope); },
+    async ids(scope, { after, limit }) {
+      return [...at(scope)].filter(([id]) => after === undefined || id > after).sort(([a], [b]) => a < b ? -1 : 1).slice(0, limit).map(([id, { model }]) => ({ id, model }));
+    },
     async search(scope, vector, model, limit) {
       return [...at(scope)].filter(([, held]) => held.model === model && held.vector.length === vector.length)
         .map(([id, held]) => ({ id, score: cosine(vector, held.vector) })).sort((a, b) => b.score - a.score).slice(0, limit);

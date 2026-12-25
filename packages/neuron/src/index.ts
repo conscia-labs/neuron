@@ -3,10 +3,10 @@ export type { Answer, Call, CallModel, Memory, NeuronStore, Parsed, Prepared, Re
 export { applyAnswer, clear, history, learn, prepareLearn, prepareRevise, read, relearn, replace, restore, revise, section } from "./passes";
 export { LIMITS, NeuronError, type NeuronEvent } from "./text";
 export { memoryStore } from "./memory-store";
-export { entryStoreContract, storeContract, vectorIndexContract } from "./contract";
+export { entryStoreContract, storeContract, textSearchContract, vectorIndexContract } from "./contract";
 
 // Separate memories under a scope, found again by recall. Only an entry store is needed; search, embeddings and reranking are plugs.
-export { ENTRY_LIMITS, entryHistory, fitAbout, forget, forgetAll, listEntries, recall, reindex, remember, subjects, update, type Change, type Embedder, type Entry, type EntryDeps, type EntryStore, type EntryVersion, type Hit, type Reranker, type TextSearch, type VectorIndex } from "./entries";
+export { ENTRY_LIMITS, audit, entryHistory, fitAbout, forget, forgetAll, listEntries, recall, reindex, remember, subjects, update, type Change, type Embedder, type Entry, type EntryDeps, type EntryStore, type EntryVersion, type Hit, type Reranker, type TextSearch, type VectorIndex } from "./entries";
 export { CAPTURE_LIMITS, applyCapture, capture, prepareCapture, type Captured, type Keeper, type Operation, type PreparedCapture } from "./capture";
 export { memoryEntries, memoryTextSearch, memoryVectors } from "./memory-entries";
 

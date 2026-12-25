@@ -1,0 +1,18 @@
+{
+  "name": "neuron-postgres",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "description": "neuron's stores and text search on PostgreSQL.",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "migrations"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && node --test test/*.test.mjs"
+  },
+  "dependencies": { "neuron": "workspace:*" },
+  "devDependencies": { "pg": "^8.13.1" }
+}

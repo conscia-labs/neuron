@@ -258,6 +258,7 @@ listEntries(deps, { scope, about, limit })
 subjects(deps, { scope })                     // what the entries are about, the most used first
 entryHistory(deps, { scope, id, limit })
 reindex(deps, { scope })                      // embeds every entry again after the model changed
+audit(deps, { scope })                        // what the vector index lacks or has too much of
 capture(deps, { scope, keeper, input })       // a model pass that changes the entries
 tools(deps, { scope })                        // remember, recall and forget for an agent
 ```
@@ -319,18 +320,24 @@ an entry's ID, so it cannot name an entry it was not shown.
 
 ### Ready-made plugs
 
-Separate packages, so the core keeps its one dependency:
+Separate packages, so the core keeps no dependency:
 
 - **In memory**, in the core: the entry store, word search and a vector index, for tests
   and for small apps. Built.
-- **`neuron-postgres`**: the summary store, the entry store, text search on Postgres
-  full-text search and a vector index on pgvector.
+- **`neuron-postgres`**: the summary store, the entry store and text search on
+  PostgreSQL's full-text search. Built. It takes any client shaped like a `pg` pool and
+  ships its tables as a migration file. A vector index on pgvector is not built yet.
 - **`neuron-sqlite`**: the summary store, the entry store and text search on FTS5, for
-  desktop apps and command-line tools.
-- **An embedder** for any endpoint that speaks the OpenAI embeddings format.
+  desktop apps and command-line tools. Built. It takes a `node:sqlite` or `better-sqlite3`
+  database.
+- **An embedder** for any endpoint that speaks the OpenAI embeddings format. Not built.
 
-The entry store and the vector index have contract suites, as the summary store does.
-Text search has none yet.
+Each kind of plug has a contract suite: the summary store, the entry store, text search
+and the vector index. Both database packages pass them, the Postgres one against a real
+database with twelve connections writing at once.
+
+`audit` compares the entries with the vector index and reports entries that search by
+meaning cannot find and vectors whose entry is gone. `reindex` repairs both.
 
 ### Functions first, tools as a helper
 
@@ -435,8 +442,6 @@ step.
 
 1. **Package scope and publishing.** The npm scope, and which registry the packages are
    published to. Until that is settled, a project can only use neuron from a local path.
-2. **Licence.** None is chosen, so the repository is private by default.
-3. **History.** How many versions to keep by default, and whether a version may carry a
+2. **History.** How many versions to keep by default, and whether a version may carry a
    reference the project supplies, such as the thread that caused the change.
-4. **Evaluation.** Which model judges the rubric.
-5. **Ready-made plugs.** Which come first.
+3. **Evaluation.** Which model judges the rubric.

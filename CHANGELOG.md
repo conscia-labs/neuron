@@ -5,6 +5,12 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- New packages `neuron-postgres` and `neuron-sqlite`: the summary store, the entry store
+  and text search on each database.
+- **Breaking:** `EntryStore` has `scan`, and `list` takes `offset`. `VectorIndex` has `ids`.
+- `audit` reports entries without a vector and vectors without an entry. `reindex` repairs
+  both and reads a scope a page at a time, so it has no upper size.
+- `textSearchContract`, and contract cases with twelve writers at once.
 - **Breaking:** `EntryStore` has `state` in place of `epoch`, and a new `apply` that writes
   a capture's changes as one step, once per capture ID.
 - **Breaking:** `Memory` has `clearedAt`, the version of the last clear, and a store must

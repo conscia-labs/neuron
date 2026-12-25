@@ -24,6 +24,25 @@ const withMeaning = () => ({ entries: memoryEntries(), embedder: embedder(), vec
 
 for (const { name, run } of entryStoreContract(() => memoryEntries())) test(`in-memory entry store: ${name}`, run);
 for (const { name, run } of vectorIndexContract(() => memoryVectors())) test(`in-memory vector index: ${name}`, run);
+for (const { name, run } of neuron.textSearchContract(() => { const entries = memoryEntries(); return { entries, text: memoryTextSearch(entries) }; })) test(`in-memory text search: ${name}`, run);
+
+test("an audit shows what the vector index lacks or has too much of, and reindex repairs it", async () => {
+  const deps = withMeaning();
+  const kept = [];
+  for (let n = 0; n < 120; n++) kept.push(await remember(deps, { scope, text: `Fact ${n} about billing.` }));
+  assert.deepEqual(await neuron.audit(deps, { scope }), { entries: 120, missing: [], leftover: [] });
+  // A vector write that failed, a memory removed behind neuron's back, and one made by another model.
+  await deps.vectors.remove(scope, kept[0].id);
+  await deps.entries.remove(scope, kept[1].id);
+  await deps.vectors.upsert(scope, kept[2].id, [1, 0, 0], "m0");
+  const found = await neuron.audit(deps, { scope });
+  assert.deepEqual({ ...found, missing: [...found.missing].sort() }, { entries: 119, missing: [kept[0].id, kept[2].id].sort(), leftover: [kept[1].id] });
+  assert.equal(await reindex(deps, { scope }), 119);
+  assert.deepEqual(await neuron.audit(deps, { scope }), { entries: 119, missing: [], leftover: [] });
+  assert.equal((await listEntries(deps, { scope, limit: 50, offset: 100 })).length, 19);
+  assert.equal((await subjects(plain(), { scope })).length, 0);
+});
+
 
 test("with no search plugged in, recall answers the most recently changed memories", async () => {
   const deps = plain();
