@@ -5,6 +5,17 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- `consolidate` and the keeper `consolidator`: a pass that merges memories that say the
+  same thing into one. What was merged stays in the history of the memory it went into.
+  A keeper can now answer a `merge`, and a capture's result counts `merged`.
+- Limits the project sets: `limits` and `count` on the ready-made shapes and keepers, so
+  room is counted by the project's own token counter, and `shown` on a capture.
+- A pass that could not show the model everything says so: `omitted` on the result of a
+  summary made from memories.
+- The `model` event carries the pass and the size of the call, and the tokens when the
+  model call answers `usage`.
+- **Changed:** a keeper's call may carry `omitted`; a capture then counts only the
+  memories that were in the prompt as shown.
 - `httpEmbedder`: a ready-made embedder for any endpoint in the OpenAI embeddings format.
 - `postgresVectors` in `neuron-postgres`: search by meaning on pgvector. Needs
   `migrations/003_vectors.sql`, which is only for projects that use it.

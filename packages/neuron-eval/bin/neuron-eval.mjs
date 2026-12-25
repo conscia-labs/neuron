@@ -8,7 +8,7 @@ import evaluation from "../dist/index.js";
 
 const { values } = parseArgs({ options: { model: { type: "string" }, set: { type: "string" }, runs: { type: "string", default: "1" }, out: { type: "string", default: "evaluation" }, baseline: { type: "string" }, expect: { type: "string" }, help: { type: "boolean" } } });
 if (values.help) {
-  console.log(`neuron-eval [--model file] [--set capture,request,summary,safety,recall] [--runs 1] [--out evaluation] [--baseline report.json] [--expect "what the change should improve"]
+  console.log(`neuron-eval [--model file] [--set capture,request,consolidate,summary,safety,recall] [--runs 1] [--out evaluation] [--baseline report.json] [--expect "what the change should improve"]
 
 --model     a module that exports callModel, and optionally judge, embedder, reranker and product.
             Without it only the recall set runs, on words.

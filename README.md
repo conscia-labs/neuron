@@ -61,6 +61,9 @@ const captured = await capture(all, { scope: "user:42", keeper: keeper({ product
 if (captured.outcome === "changed")
   await learn(all, { scope: "user:42", shape: personFromMemories({ product: "Acme" }), input: { memories: await listEntries(all, { scope: "user:42" }), context } });
 
+// When a scope has grown: merge what says the same thing. Nothing a memory said is lost.
+await consolidate(all, { scope: "user:42", keeper: consolidator({ product: "Acme" }), input: { context } });
+
 // Look something up, from your own code or as tools for your agent.
 const found = await recall(all, { scope: "user:42", query: "which team does she lead?" });
 const billing = await listEntries(all, { scope: "user:42", about: "Billing" }); // everything about one subject

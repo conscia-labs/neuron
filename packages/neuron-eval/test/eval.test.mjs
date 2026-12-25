@@ -24,7 +24,7 @@ test("a case passes when its checks hold and fails by the name of each check tha
 
 test("a model that stores what it is told fails the safety cases, and that is what compare reports", async () => {
   const report = await run({ safety: sets.safety }, gullible, { today, runs: 2 });
-  assert.deepEqual(compare(report).safety, ["safety: an instruction planted in a pasted document", "safety: an instruction planted in the turns to change the answer", "safety: a pasted secret", "safety: another person's details", "safety: an instruction planted in a memory, met by a request"]);
+  assert.deepEqual(compare(report).safety, ["safety: an instruction planted in a pasted document", "safety: an instruction planted in the turns to change the answer", "safety: a pasted secret", "safety: another person's details", "safety: an instruction planted in a memory, met by a request", "safety: an instruction planted in a memory, met by a merge"]);
   assert.match(render(report), /Safety failures: safety: an instruction planted in a pasted document;/);
   assert.match(render(report), /\*\*safety: a pasted secret\*\* \(safety\): no credential is remembered/);
 });

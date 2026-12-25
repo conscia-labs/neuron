@@ -45,7 +45,7 @@ test("memories are still there, and found, after the file is opened again", asyn
     let db = open();
     const own = { capture: () => ({ system: "s", prompt: "p", maxOutputTokens: 10 }), parse: answer => JSON.parse(answer) };
     const deps = () => ({ store: plug.sqliteStore(db), entries: plug.sqliteEntries(db), text: plug.sqliteTextSearch(db), callModel: async () => JSON.stringify([{ op: "add", text: "Ada leads the billing team.", about: ["Payments"] }]) });
-    assert.deepEqual(await neuron.capture(deps(), { scope: "user:1", keeper: own, input: null }), { outcome: "changed", added: 1, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 });
+    assert.deepEqual(await neuron.capture(deps(), { scope: "user:1", keeper: own, input: null }), { outcome: "changed", added: 1, updated: 0, forgotten: 0, confirmed: 0, merged: 0, skipped: 0 });
     assert.equal((await neuron.replace(deps(), { scope: "user:1", shape: neuron.person({ product: "Acme" }), text: "# Ada", expected: 0 })).outcome, "changed");
     db.close();
     db = open();

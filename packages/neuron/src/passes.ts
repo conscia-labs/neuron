@@ -1,5 +1,5 @@
 import { check, checkScope, observed, storable, type Observed } from "./text";
-import { whole, type Answer, type CallModel, type Memory, type NeuronStore, type Prepared, type Reason, type Result, type Shape, type Version } from "./types";
+import { cost, whole, type Answer, type CallModel, type Memory, type NeuronStore, type Prepared, type Reason, type Result, type Shape, type Version } from "./types";
 
 type Store = { store: NeuronStore } & Observed;
 type Deps = Store & { callModel: CallModel };
@@ -59,10 +59,10 @@ async function pass<L, R>(deps: Deps, { scope, shape, signal }: Pass<unknown, L,
   for (let attempt = 1; ; attempt++) {
     const made = await prepared();
     if (!made) return { outcome: "unchanged" };
-    const { base, ...call } = made;
-    const answer = await observed(deps, "model", scope, () => deps.callModel(signal ? { ...call, signal } : call));
+    const { base, omitted, ...call } = made;
+    const answer = await observed(deps, "model", scope, () => deps.callModel(signal ? { ...call, signal } : call), cost(reason, call));
     const result = await applyAnswer(deps, { scope, shape, base, answer, reason });
-    if (result.outcome !== "conflict" || attempt === 2) return result;
+    if (result.outcome !== "conflict" || attempt === 2) return omitted ? { ...result, omitted } : result;
   }
 }
 

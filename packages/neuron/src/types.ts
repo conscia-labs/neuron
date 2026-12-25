@@ -21,14 +21,26 @@ export interface NeuronStore {
   clear(scope: string): Promise<Memory>;
 }
 
-/** A model's answer. `truncated` says the model stopped at its output limit, so the text is not whole. */
-export type Answer = string | { text: string; truncated?: boolean };
+/**
+ * A model's answer. `truncated` says the model stopped at its output limit, so the text is not whole. `usage` is what the
+ * call cost in tokens, when the project knows: neuron only passes it on to `onEvent`.
+ */
+export type Answer = string | { text: string; truncated?: boolean; usage?: { input: number; output: number } };
 
 /** The project's model call. It answers the model's text, and should say when that text was cut off. */
 export type CallModel = (call: { system: string; prompt: string; maxOutputTokens: number; signal?: AbortSignal }) => Promise<Answer>;
 
-/** One model call a pass wants made. */
-export type Call = { system: string; prompt: string; maxOutputTokens: number };
+/**
+ * One model call a pass wants made. `omitted` says how many of the items it was given did not fit in the prompt, counted
+ * from the end of the list: memories a summary is made from, or memories a keeper is shown.
+ */
+export type Call = { system: string; prompt: string; maxOutputTokens: number; omitted?: number };
+
+/** What the model call of a pass cost, for `onEvent`: sizes in characters, and in tokens when the answer says. */
+export const cost = (pass: string, call: Call) => (answer: Answer): Record<string, string | number> => {
+  const usage = typeof answer === "string" ? undefined : answer.usage;
+  return { pass, inputCharacters: call.system.length + call.prompt.length, outputCharacters: whole(answer).text.length, ...(usage ? { inputTokens: usage.input, outputTokens: usage.output } : {}) };
+};
 
 /** What a pass made of the model's answer: no change, a new whole text, or undefined for an answer to discard. */
 export type Parsed = { change: false } | { change: true; text: string } | undefined;
@@ -62,8 +74,9 @@ export type Prepared = Call & { base: number };
  * - "truncated": the model's answer was cut off, so nothing of it is written.
  * - "stale": the memory was cleared meanwhile, so nothing learned before the clear is written back.
  * - "conflict": the memory changed meanwhile.
+ * `omitted` is there when the pass could not show the model everything it was given: how many items did not fit.
  */
-export type Result = { outcome: "changed"; memory: Memory } | { outcome: "unchanged" | "discarded" | "truncated" | "stale" | "conflict" };
+export type Result = ({ outcome: "changed"; memory: Memory } | { outcome: "unchanged" | "discarded" | "truncated" | "stale" | "conflict" }) & { omitted?: number };
 
 /** An answer's text, and whether it was cut off. */
 export const whole = (answer: Answer): { text: string; truncated: boolean } => typeof answer === "string" ? { text: answer, truncated: false } : { text: answer.text, truncated: answer.truncated === true };

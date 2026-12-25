@@ -110,7 +110,7 @@ function checkOrigin(origin: Origin | undefined): { origin?: Origin } {
 
 const checkText = (text: string) => check(storable(text, ENTRY_LIMITS.text), `an entry is 1 to ${ENTRY_LIMITS.text} characters`);
 export const checkId = (id: string) => check(storable(id, 200), "an entry ID is 1 to 200 characters");
-const checkSubject = (subject: string) => check(storable(subject, ENTRY_LIMITS.subject), `a subject is 1 to ${ENTRY_LIMITS.subject} characters`);
+export const checkSubject = (subject: string) => check(storable(subject, ENTRY_LIMITS.subject), `a subject is 1 to ${ENTRY_LIMITS.subject} characters`);
 
 /** Subjects as they are stored: trimmed, spaces collapsed, each once whatever its case, the first spelling kept. Undefined when they do not fit. */
 export function fitAbout(about: readonly unknown[]): string[] | undefined {

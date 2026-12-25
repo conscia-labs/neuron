@@ -142,7 +142,37 @@ written.
 
 neuron logs nothing. A project that wants to count outcomes or time its plugs passes
 `onEvent` in `deps`. Each event holds the operation, the scope, the time it took and how
-it ended, and never a memory's text, a prompt or an answer.
+it ended, and never a memory's text, a prompt or an answer. The `model` event says which
+pass made the call and how large the call and the answer were, in characters, and in
+tokens when the project's model call answers its `usage`. Summed per scope, that is what
+memory costs per person.
+
+### Limits
+
+The ready-made shapes and keepers take `limits` and `count`. `limits` says how many
+turns, how much room for turns and for memories, and how many output tokens. `count`
+says how room is counted: give the model's token counter, and the same code serves a
+small and a large window. Without one, room is counted in characters. A capture also
+takes `shown`, the most memories its keeper is given.
+
+When a pass cannot show the model everything, it says so. A summary made from memories
+answers `omitted`, the number of memories that did not fit. A keeper that leaves
+memories out of its prompt reports the same, and the capture then treats them as not
+shown, so the model cannot change a memory it never saw.
+
+### Consolidation
+
+`consolidate` runs a keeper that merges, such as the ready-made `consolidator`, over a
+scope that has grown. The model answers which memories say the same thing, or parts of
+one thing, and the one text that says all of it. One of the merged memories gets that
+text, the one confirmed most often, and the others are removed. Their texts go into its
+history first, each with its subjects and origin, so what was merged can still be read.
+A store that keeps a limited number of earlier texts keeps that many of them.
+
+While the keeper can be shown the whole scope, it is one pass. Past that, it is one pass
+per subject with more than one memory, and memories without a subject are left alone.
+neuron has no scheduler: the project calls it, for example when a summary answers
+`omitted` or a scope passes a number of memories.
 
 What neuron throws is a `NeuronError` with a `kind`: `input` for something the caller
 passed, `plug` for a store, embedder or reranker that answered what its interface does
@@ -218,8 +248,9 @@ not fit there.
   for the reranker, in each plug's own scale, so recall can answer nothing when nothing
   fits. There is no default, since the scale differs per plug.
 - **Keeper.** One way of turning new material into entries, as a shape is one way of
-  keeping a summary. Two come ready-made: `keeper` captures from a thread's turns, and
-  `reviser` carries out a request the person makes in words. It decides what the model is asked and how its answer becomes
+  keeping a summary. Three come ready-made: `keeper` captures from a thread's turns,
+  `reviser` carries out a request the person makes in words, and `consolidator` merges
+  memories that say the same thing. It decides what the model is asked and how its answer becomes
   changes. The core holds no prompt here either.
 
 ### Plugs

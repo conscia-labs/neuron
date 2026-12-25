@@ -78,7 +78,7 @@ else {
     const entries = plug.postgresEntries(pool, { language: "english" });
     const deps = { store: plug.postgresStore(pool), entries, text: plug.postgresTextSearch(pool, { language: "english" }), callModel: async () => JSON.stringify([{ op: "add", text: "Ada leads the billing team.", about: ["Payments"] }]) };
     const own = { capture: () => ({ system: "s", prompt: "p", maxOutputTokens: 10 }), parse: answer => JSON.parse(answer) };
-    assert.deepEqual(await neuron.capture(deps, { scope: "user:1", keeper: own, input: null }), { outcome: "changed", added: 1, updated: 0, forgotten: 0, confirmed: 0, skipped: 0 });
+    assert.deepEqual(await neuron.capture(deps, { scope: "user:1", keeper: own, input: null }), { outcome: "changed", added: 1, updated: 0, forgotten: 0, confirmed: 0, merged: 0, skipped: 0 });
     assert.deepEqual((await neuron.recall(deps, { scope: "user:1", query: "who is leading teams?" })).map(entry => entry.text), ["Ada leads the billing team."]);
     assert.deepEqual(await neuron.recall(deps, { scope: "user:2", query: "billing" }), []);
     assert.deepEqual(await neuron.subjects(deps, { scope: "user:1" }), [{ subject: "Payments", count: 1 }]);

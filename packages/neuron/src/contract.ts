@@ -253,6 +253,17 @@ export function entryStoreContract(make: () => EntryStore | Promise<EntryStore>)
       expect(missing.every(id => id === null), "a change to an entry that is not there answers null");
       expect((await store.list(a, { limit: 10 })).length === 2, "nothing else was written");
     } },
+    { name: "several updates of one entry in one apply each leave an earlier text", async run() {
+      const store = await make();
+      const kept = await store.add(a, { text: "first", about: [] });
+      const applied = await store.apply(a, { capture: "contract:merge", ...(await store.state(a)), changes: [
+        { op: "update", id: kept.id, text: "second", about: ["B"], origin: { by: "person" } }, { op: "update", id: kept.id, text: "both", about: [] },
+      ] });
+      expect(Array.isArray(applied) && applied.join() === `${kept.id},${kept.id}`, "both updates landed");
+      const now = await store.get(a, kept.id), earlier = await store.history(a, kept.id, 10);
+      expect(now?.text === "both" && now.version === 3, "the last text is the entry's, two versions on");
+      expect(earlier.map(version => version.text).join() === "second,first" && earlier[0]?.origin?.by === "person" && earlier[0].about.join() === "B", "each text in between is kept with its subjects and origin");
+    } },
     { name: "apply writes nothing when the scope was cleared or changed since the capture began", async run() {
       const store = await make();
       const { id } = await store.add(a, { text: "one", about: [] });

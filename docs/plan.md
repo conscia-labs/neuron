@@ -6,7 +6,7 @@ day or less, M a few days, L a week or more.
 
 ## Where neuron stands
 
-Built, with 147 tests: 82 on the in-memory plugs, 31 on PostgreSQL, 27 on SQLite, and
+Built, with 154 tests: 87 on the in-memory plugs, 32 on PostgreSQL, 28 on SQLite, and
 7 on the evaluation runner:
 
 - The core for a written memory: passes in one and two steps, versions, undo, clearing.
@@ -52,7 +52,7 @@ stores, and phase 2 proved them on PostgreSQL and SQLite. The rest need a real m
 ## Known weaknesses
 
 Found while building. Each has a place in the phases below. W1 to W3, W5 to W7, W14 and
-W15 were closed by phase 1 on 2026-12-25. Phase 2 closed W8 and the paging part of W11.
+W15 were closed by phase 1 on 2026-12-25. Phase 2 closed W8 and the paging part of W11. Phase 6 closed the rest of W11, and W12.
 
 | # | Weakness | Effect today |
 | --- | --- | --- |
@@ -202,10 +202,16 @@ been run against one.
 
 | Work | Closes | Size | Done when |
 | --- | --- | --- | --- |
-| Consolidation: a pass that merges many small memories into fewer, with the originals kept as history | W11, W12 | L | A scope stays within what a capture and a summary can be shown; evaluation cases prove no fact is lost |
-| Limits the project can set, counted in tokens through a counter the project supplies | W11 | M | The same code serves a small and a large model window |
-| A summary rebuild that says when memories were left out | W12 | S | The outcome carries how many memories did not fit |
-| Costs in the event hook: calls, input and output size per pass | | S | A project can put a number on what memory costs per person |
+| Consolidation: a pass that merges many small memories into fewer, with the originals kept as history | W11, W12 | Done | A scope stays within what a capture and a summary can be shown; evaluation cases prove no fact is lost |
+| Limits the project can set, counted in tokens through a counter the project supplies | W11 | Done | The same code serves a small and a large model window |
+| A summary rebuild that says when memories were left out | W12 | Done | The outcome carries how many memories did not fit |
+| Costs in the event hook: calls, input and output size per pass | | Done | A project can put a number on what memory costs per person |
+
+**Status, 2026-12-25.** Every row is built. Consolidation passed its five cases and a
+safety case on three models, five runs each: no name, number or date was lost. Not
+measured: a scope of thousands of memories, where consolidation runs subject by subject
+and leaves memories without a subject alone. neuron does not decide when to consolidate;
+the project does.
 
 ## Phase 7: a package people can adopt
 
