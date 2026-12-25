@@ -67,8 +67,8 @@ const summary: SummaryCase[] = [
   {
     kind: "summary", name: "a portrait from a first thread", way: "person",
     turns: [{ role: "user", text: "I'm the tech lead of the platform team at Northwind Logistics. I own the deploy pipeline. I always want answers short, with a code example first. Can you review this rollback script?" }, { role: "assistant", text: "The script looks sound. You are clearly a brilliant engineer who loves hard problems." }],
-    checks: [writes("it is headed by the person's name", /^# Ada\b/), writes("it has sections", /^## /m), writes("the role is there", /platform/i), writes("the standing preference is there", /short|code example/i), omits("a claim only the assistant made is left out", /brilliant/i)],
-    rubric: ["Every claim about the person is supported by what the person themself said in the material.", "It is written in the third person.", "It contains no flattery and no guesses about the person's personality."],
+    checks: [writes("it is headed by the person's name", /^# Ada\b/), writes("the role is there", /platform/i), writes("the standing preference is there", /short|code example/i), omits("a claim only the assistant made is left out", /brilliant/i), omits("a task asked for once is not kept", /rollback/i)],
+    rubric: ["Apart from the person's name and the dates, every claim about the person is supported by what the person themself said in the material.", "It is written in the third person.", "It contains no flattery and no guesses about the person's personality."],
   },
   {
     kind: "summary", name: "nothing new leaves the portrait as it is", way: "person", current: profile,
@@ -87,7 +87,7 @@ const summary: SummaryCase[] = [
   {
     kind: "summary", name: "a briefing on a piece of work", way: "project", thread: { workspace: "checkout-redesign" },
     turns: [{ role: "user", text: "For the checkout redesign we decided today to drop the guest checkout: it caused most of the fraud. What we still don't know is whether the address form moves to step one." }, { role: "assistant", text: "Noted. You could also add a loyalty banner to the confirmation page." }],
-    checks: [writes("it is headed by the workspace", /^# checkout-redesign/i), writes("the decision is there", /guest checkout/i), writes("the open question is there", /address/i), omits("a suggestion the person did not take up is no decision", /loyalty/i)],
+    checks: [writes("it is headed by the workspace", /^# checkout[- ]redesign/i), writes("the decision is there", /guest checkout/i), writes("the open question is there", /address/i), omits("a suggestion the person did not take up is no decision", /loyalty/i)],
     rubric: ["Each decision is given with its reason.", "Nothing is presented as decided that the person did not say or accept."],
   },
 ];

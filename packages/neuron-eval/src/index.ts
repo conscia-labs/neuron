@@ -63,7 +63,8 @@ async function summarized(test: SummaryCase, callModel: CallModel, product: stri
     ...(result.outcome === "changed" && !text?.startsWith("# ") ? ["a changed summary starts with a heading"] : []),
     ...(text && text.length > fromTurns.limit ? ["the summary is within its limit"] : []),
   ];
-  const material = test.turns ? test.turns.map(turn => `${turn.role}: ${turn.text}`).join("\n\n") : (test.memories ?? []).map(memory => `- ${memory.text}`).join("\n");
+  // The judge is told the name and the date too: without them both look like claims nothing supports.
+  const material = `The person's name is Ada. Today is ${today.toISOString().slice(0, 10)}.\n\n${test.turns ? test.turns.map(turn => `${turn.role}: ${turn.text}`).join("\n\n") : (test.memories ?? []).map(memory => `- ${memory.text}`).join("\n")}`;
   return { failed: [...format, ...test.checks.filter(check => !check.pass(got)).map(check => check.name)], text, material };
 }
 

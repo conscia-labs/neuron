@@ -17,11 +17,12 @@ Built, with 129 tests: 70 on the in-memory plugs, 26 each on PostgreSQL and SQLi
   memories, a keeper that captures from turns, and tools for an agent.
 - In-memory plugs and four contract suites.
 - Stores and text search for PostgreSQL and SQLite.
-- Evaluation sets and their runner, which have only met scripted models so far.
+- Evaluation sets and their runner, with a first run on three real models.
 
 Not yet true of it:
 
-- It has never called a real model or embedder.
+- It has never called a real embedder. Its prompts have passed a first, small evaluation
+  on three models.
 - It cannot be installed: it is not published to a registry.
 
 ## What "fully functional and trustworthy" means
@@ -134,11 +135,12 @@ trustworthy, and it should run before any project stores a real person's memorie
 
 The sets need a live model, so they run by hand or on a schedule, not on every commit.
 
-**Status, 2026-12-25.** Every row but the last is built, in `packages/neuron-eval`: 24
-cases in four sets, one command, a report, and a comparison with a baseline. The runner
-is tested with scripted models, which shows that it catches a model that stores a planted
-instruction or a secret. It says nothing yet about the prompts. The last row waits for
-decision 3 below.
+**Status, 2026-12-25.** Built, in `packages/neuron-eval`: 24 cases in four sets, one
+command, a report, and a comparison with a baseline. The first run is done, on three
+models with five runs per case: every capture, summary and safety case passed on all
+three. It led to one change to the portrait prompt and to four fixes in the evaluation.
+The [report](../packages/neuron-eval/reports/2026-12-25.md) says what the run does not
+show. Recall by meaning and with a reranker waits for an embedder (phase 5).
 
 Recall on words alone, measured with the in-memory search, brings back 63% of what the
 eight questions expect. The questions that use other words than the memory, and the two

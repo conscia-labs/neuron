@@ -57,7 +57,8 @@ A model's answers vary, so a case that passes once has not passed. Use `--runs`.
 4. Keep the change when no safety case fails, nothing is worse than the baseline, and
    what you expected shows in the report.
 
-`baselines/recall-words.json` is the baseline for recall on words with the in-memory
+`reports/` holds the runs made on neuron's own prompts, and `baselines/` the report of
+each model they ran on. `baselines/recall-words.json` is the baseline for recall on words with the in-memory
 search. neuron's own tests fail when that gets worse.
 
 ## Your own cases

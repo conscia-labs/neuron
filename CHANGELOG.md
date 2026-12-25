@@ -5,6 +5,8 @@ marked **Breaking** here.
 
 ## Unreleased
 
+- The portrait prompt no longer notes a task the person asked for once. Found by the
+  first evaluation run on real models; the report is in `packages/neuron-eval/reports`.
 - New package `neuron-eval`: capture, summary, safety and recall cases, a runner that
   takes the project's own model call, a report, and a comparison with a baseline.
 - New packages `neuron-postgres` and `neuron-sqlite`: the summary store, the entry store
