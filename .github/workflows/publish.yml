@@ -1,6 +1,7 @@
 name: Publish
-# A tag vX.Y.Z on main publishes the package at that version to npm. The package must name this repository and this
-# workflow as its trusted publisher on npm, so no token is stored here.
+# A tag vX.Y.Z on main stages the package at that version on npm. It goes live when a maintainer approves it there, with
+# their two-factor code. The package names this repository and this workflow as its trusted publisher on npm, so no
+# token is stored here.
 on:
   push:
     tags: ["v*.*.*"]
@@ -44,8 +45,8 @@ jobs:
       - run: node scripts/pack.mjs
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-      - name: Publish, unless this version is on npm already
+      - name: Stage for publishing, unless this version is on npm already
         run: |
           version="$(node -p "require('./packages/neuron/package.json').version")"
           if npm view "@conscia-labs/neuron@$version" version >/dev/null 2>&1; then echo "@conscia-labs/neuron@$version is already published"; exit 0; fi
-          npm publish "./out/conscia-labs-neuron-$version.tgz" --access public
+          npm stage publish "./out/conscia-labs-neuron-$version.tgz" --access public

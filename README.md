@@ -109,8 +109,10 @@ pnpm test
 
 Set the version in `packages/neuron/package.json`, move the changelog's Unreleased
 entries under it, and push a tag `vX.Y.Z` on `main`. The Publish workflow tests, packs
-and publishes it to npm. It uses npm's trusted publishing, so the package names this
-repository and `publish.yml` as its publisher on npm and no token is stored here.
+and stages it on npm. A maintainer then approves the staged version on npmjs.com, with
+their two-factor code, and it goes live. The workflow uses npm's trusted publishing, so
+the package names this repository and `publish.yml` as its publisher on npm and no token
+is stored here.
 
 ## Licence
 
